@@ -191,6 +191,7 @@
     if(CARD){sec.classList.toggle("cs-pcon",state.playing);var st=sec.querySelector(".pc-st");if(st)st.textContent="STATUS: > "+(state.playing?(state.solo>=0?"PLAYING 1 OF "+tracks.length:"PLAYING ALL "+tracks.length):"IDLE")}
   }
   function panelClick(){
+    if(!tracks.length)return;
     if(state.playing&&state.solo<0)pause();
     else if(state.playing){state.solo=-1;gains();paint()}
     else start(-1);
@@ -249,9 +250,9 @@ function drawText(str,cap,o){
     var rows=tracks.map(function(t,i){return '<div class="cs-pvr cs-p'+i+'" data-i="'+i+'"><span class="pc-n">0'+(i+1)+'</span><button class="cs-pvtag" type="button" aria-label="Play only '+esc(t.name)+'"><b class="pc-k">'+esc(t.kind.toLowerCase())+'</b><span class="pc-nm">'+esc(t.name.toLowerCase())+'</span></button><div class="cs-pvw" role="button" aria-label="Play all three together"><canvas></canvas><i class="cs-pvl"></i></div><span class="pc-tm">0:00 / 0:00</span></div>'}).join("");
     return '<div class="cs-pvstack">'+
       '<div class="pc-top"><button class="pc-play" type="button" aria-label="Play all three together"><svg class="pl" viewBox="0 0 14 14"><path d="M2 0v14l11-7z"/></svg><svg class="pa" viewBox="0 0 14 14"><rect x="1" y="0" width="4" height="14"/><rect x="9" y="0" width="4" height="14"/></svg></button>'+
-      '<div class="pc-hd"><div class="pc-title">preview pack</div><div class="pc-sub">&gt; '+(PP?esc(PP.sub)+" &nbsp;/&nbsp; "+PP.bpm+" BPM / "+esc(PP.key):tracks.map(function(t){return esc(t.kind)}).join(" + ")+(bpm?" &nbsp;/&nbsp; "+bpm+" BPM"+(ky?" / "+esc(ky):""):""))+'</div></div>'+
+      '<div class="pc-hd"><div class="pc-title">preview pack</div><div class="pc-sub">&gt; '+(PP?esc(PP.sub)+" &nbsp;/&nbsp; "+PP.bpm+" BPM / "+esc(PP.key):(tracks.length?tracks.map(function(t){return esc(t.kind)}).filter(function(k,i,A){return A.indexOf(k)===i}).join(" + "):"NONE PICKED YET")+(bpm?" &nbsp;/&nbsp; "+bpm+" BPM"+(ky?" / "+esc(ky):""):""))+'</div></div>'+
       '<svg class="pc-ic" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.05" stroke-linejoin="round" stroke-linecap="round"><path d="M16 2C17 11 21 15 30 16C21 17 17 21 16 30C15 21 11 17 2 16C11 15 15 11 16 2Z"/><path d="M26 4C26.3 6.2 27.3 7.2 29.5 7.5C27.3 7.8 26.3 8.8 26 11C25.7 8.8 24.7 7.8 22.5 7.5C24.7 7.2 25.7 6.2 26 4Z"/></svg></div>'+'<div class="pc"><svg class="pc-fr" aria-hidden="true"><path/></svg>'+
-      '<div class="pc-rows">'+rows+'</div></div></div>'}
+      '<div class="pc-rows">'+(rows||'<p class="pc-empty" style="margin:22px 0 10px;font:600 13px/1 ui-monospace,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;opacity:.6;text-align:center">empty</p>')+'</div></div></div>'}
   function esc(x){return String(x).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
   var LW=900;
   function mount(){
@@ -294,8 +295,17 @@ function drawText(str,cap,o){
       tracks=e.rows.map(function(r){return{src:r.f,sp:null,name:r.n,kind:r.k,meta:e.bpm+" \u00b7 "+e.key,pk:null,dur:0}});
       ready=true;mount();new MutationObserver(mount).observe(document.getElementById("pk"),{childList:true});return true}).catch(function(){return false});
   }
+  /* Eman 29 Nov: the preview pack = every sound rated 1 in the admin (any number), nothing else. None rated 1 = "empty". (The drum/synth stem mixes under audio/pp are parked, not deleted.) */
+  function ones(){
+    try{if(typeof byId==="function"){var q=byId(pid());if(q&&q.sounds&&typeof q.sounds!=="number"&&q.sounds.length)
+      return q.sounds.filter(function(s){return s&&s.file&&!s.hidden&&s.mark&&(s.mark===true||Math.min(5,Math.max(1,+s.mark||1))===1)})}}catch(e){}
+    return null}
   function init(){
-    if(CARD)ppInit().then(function(ok){if(!ok)init2()});else init2();
+    if(!CARD){init2();return}
+    var n=0;(function wait(){var L=ones();
+      if(!L){if(n++<80)setTimeout(wait,250);return}
+      tracks=L.map(function(s){var sp=spLoc(absu(s.file));return{src:sp?sp.c:absu(s.file),sp:sp,name:nameOf(s),kind:kindOf(s),meta:s.meta||"",pk:peaksOf(s),dur:0}});
+      ready=true;mount();new MutationObserver(mount).observe(document.getElementById("pk"),{childList:true})})();
   }
   function init2(){
     /* speed 27 Nov: the small product list the page already loads (window.__ckP) + this pack's waveforms only (/api/wd), instead of the full 1 MB list with every pack's waveforms */
