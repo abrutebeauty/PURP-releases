@@ -392,4 +392,23 @@ document.addEventListener("ck-cur",function(){ckSig="";ckSoon()});setInterval(ck
     var a=last;if(!a)try{a=pick()}catch(x){a=null}
     if(a){lastT=performance.now();hold(a);setTimeout(function(){try{var p=pick();if(p)last=p}catch(x){}lastT=0},3300)}},true);
 })();
+
+/* PACK STATUS (Eman 29 Nov): admin only, next to the pack title: tick DONE / IN WORK / NOT STARTED. Default NOT STARTED. Saved at look.ck._ST[packId] (same protected save as the shapes), customers never see it. */
+(function(){
+  var OPT=[["done","DONE","#E4FF3A"],["work","IN WORK","#ffb347"],["none","NOT STARTED","#ff5470"]];
+  function cur(){try{var o=ckLookObj().ck;var v=o&&o._ST&&o._ST[ckPackId()];return v==="done"||v==="work"?v:"none"}catch(e){return"none"}}
+  function paintSt(w){var c=cur();[].forEach.call(w.querySelectorAll("button"),function(b){var on=b.dataset.v===c;b.setAttribute("aria-pressed",on);b.querySelector("i").textContent=on?"\u2713":"";b.style.opacity=on?"1":".55"})}
+  function ensure(){
+    try{
+      if(!ckAdm()){var o=document.getElementById("ckSt");if(o)o.remove();return}
+      var h=document.querySelector("#pkBan h1, h1");if(!h)return;
+      var w=document.getElementById("ckSt");
+      if(!w){w=document.createElement("span");w.id="ckSt";w.setAttribute("style","display:inline-flex;gap:8px;margin-left:18px;vertical-align:middle;font:600 11px/1 ui-monospace,Menlo,monospace;letter-spacing:.08em;text-transform:none");
+        w.innerHTML=OPT.map(function(o){return '<button type="button" data-v="'+o[0]+'" style="all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:6px 9px;border:1.5px solid '+o[2]+';color:'+o[2]+';background:rgba(0,0,0,.55);border-radius:3px"><i style="display:inline-block;width:14px;height:14px;border:1.5px solid '+o[2]+';text-align:center;font:700 12px/13px sans-serif;font-style:normal;color:'+o[2]+'"></i>'+o[1]+'</button>'}).join("");
+        w.addEventListener("click",function(e){var b=e.target.closest("button");if(!b)return;e.preventDefault();e.stopPropagation();ckSet("_ST",ckPackId(),b.dataset.v==="none"?null:b.dataset.v);paintSt(w)},true)}
+      if(w.parentNode!==h)h.appendChild(w);paintSt(w)
+    }catch(e){}
+  }
+  setInterval(ensure,700);
+})();
 })();
