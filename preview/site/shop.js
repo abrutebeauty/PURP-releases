@@ -453,6 +453,9 @@ function drawWave(btn, ph) {
 const PREV_PICK = true;   // false = preview is always automatic (★ first, then a mix)
 function topPicks(p, n, rk) {
   const ss = p.sounds.filter((s) => !s.hidden), out = [], seen = new Set(), add = (s) => { if (out.length < n && !seen.has(s)) { seen.add(s); out.push(s); } };
+  /* Eman 29 Nov: every sound rated 1 in the admin shows up at the top automatically (all of them, no cap). No 1-rated sound yet: the old picks below. */
+  const ones = ss.filter((s) => tierOf(s) === 1);
+  if (ones.length) { ones.forEach((s) => { if (!seen.has(s)) { seen.add(s); out.push(s); } }); return out; }
   if (PREV_PICK && Array.isArray(p.prev) && p.prev.length) { p.prev.forEach((f) => { const s = ss.find((x) => x.file === f); if (s) add(s); }); return out; }   // PREV_PICK (Eman 20 Nov): the admin picks the preview sounds by hand
   (TIER ? ss.filter((s) => s.top || s.mark).sort((a, b) => (tierOf(a) || 9) - (tierOf(b) || 9)) : ss.filter((s) => s.top || s.mark)).forEach(add);
   const K = (s) => String(s.name).split(/\s+/)[0].toUpperCase();
