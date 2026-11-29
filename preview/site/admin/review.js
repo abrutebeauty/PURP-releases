@@ -169,9 +169,9 @@
   /* ---- data ---- */
   let saveT = 0;
   const toast = (t) => { const e = document.createElement("div"); e.className = "adm-toast"; e.textContent = t; document.body.appendChild(e); setTimeout(() => e.remove(), 1400); };
-  function save() { clearTimeout(saveT); saveT = setTimeout(async () => {
+  function save(after) { clearTimeout(saveT); saveT = setTimeout(async () => {
     const r = await fetch("/api/admin/packs", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(D) }).catch(() => null);
-    toast(r && r.ok ? "Saved · live" : "Not saved"); try { localStorage.removeItem("ck-prod"); localStorage.removeItem("ck-draft"); } catch (e) {} }, 350); }
+    toast(r && r.ok ? "Saved · live" : "Not saved"); try { localStorage.removeItem("ck-prod"); localStorage.removeItem("ck-draft"); } catch (e) {} if (typeof after === "function") after(!!(r && r.ok)); }, 350); }
   const ctx = (b) => { const p = P(b.dataset.pid), s = p && p.sounds[+b.dataset.i]; return s ? { p, s, k: kOf(s.file) } : null; };
   const rec = (b, make) => { const c = ctx(b); if (!c) return null; let o = (D.review[c.p.id] || {})[c.k]; if (!o && make) { (D.review[c.p.id] = D.review[c.p.id] || {})[c.k] = o = {}; } if (o && make) { o.cm = o.cm || []; o.vers = o.vers || []; } return o || null; };
   const verList = (b) => { const c = ctx(b), o = rec(b); return [{ id: "v1", name: "V1", file: b.dataset.rvo || c.s.file }].concat(o && o.vers ? o.vers : []); };
@@ -510,6 +510,41 @@
     el.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); done(true); } else if (e.key === "Escape") { e.preventDefault(); done(false); } });
     el.addEventListener("keyup", (e) => { e.stopPropagation(); if (e.key === " ") e.preventDefault(); });   // a space inside a button would otherwise click the card (play / pause) el.addEventListener("blur", () => done(true));
   }
+  /* Eman 30 Nov: press the category word before a sound's name ("lead - ...") = dropdown of every category; picking one changes the
+     sound's first name word (that word decides its group on the pack page), saves, and reloads so the sound sits in its new group. Turn off: CAT_PICK = false */
+  const CAT_PICK = true;
+  const CATS_PRE = ["SYNTH", "LEAD", "PLUCK", "ARP", "STAB", "BASS", "808", "SUB", "PAD", "DRONE", "CHOIR", "KEYS", "CHORD", "BELL", "PIANO", "TEXTURE", "FX", "RISER", "VOX"];
+  const CATS_DRM = ["808", "KICK", "SNARE", "CLAP", "HAT", "OPEN", "CRASH", "CYMBAL", "RIDE", "SHAKER", "PERC", "RIM", "TOM", "FOLEY", "FILL", "SNAP", "LOOP", "TEXTURE", "FX"];
+  const firstW = (n) => (String(n).trim().split(/\s+/).length > 1 ? String(n).trim().split(/\s+/)[0].toUpperCase() : "");
+  function catClose() { document.querySelectorAll(".rvcat").forEach((x) => x.remove()); }
+  function catPick(b, e) {
+    catClose(); const c = ctx(b); if (!c) return;
+    const drum = c.p.type === "drums" || /(^|-)(drums?|kit)(-|$)/.test(String(c.p.id || "")), cur = firstW(c.s.name), base = drum ? CATS_DRM : CATS_PRE;
+    const extra = [...new Set(c.p.sounds.map((x) => firstW(x.name)).filter((w) => w && !base.includes(w)))].sort();
+    const list = base.concat(extra);
+    const el = document.createElement("div"); el.className = "rvcat";
+    el.innerHTML = `<b>CATEGORY</b>` + list.map((w) => `<em class="rvb${w === cur ? " on" : ""}" data-cat="${esc(w)}">${esc(w.toLowerCase())}</em>`).join("");
+    document.body.appendChild(el);
+    const r = el.getBoundingClientRect(), x = Math.min(innerWidth - r.width - 8, Math.max(8, e.clientX - 10)), y = e.clientY + 14 + r.height > innerHeight ? Math.max(8, e.clientY - r.height - 10) : e.clientY + 14;
+    el.style.left = x + scrollX + "px"; el.style.top = y + scrollY + "px";
+    el.addEventListener("click", (ev) => {
+      ev.preventDefault(); ev.stopPropagation(); const o = ev.target.closest("[data-cat]"); if (!o) return;
+      const w = o.dataset.cat; catClose(); if (w === cur) return;
+      c.s.name = w + " " + (cur ? shortN(c.s.name) : String(c.s.name).trim());
+      toast("Category: " + w.toLowerCase() + " · saving");
+      save((ok) => { if (ok) setTimeout(() => location.reload(), 500); });
+    });
+  }
+  if (CAT_PICK) {
+    const cst = document.createElement("style");
+    cst.textContent = `html.rvw:not(.adm-pv) .pv>button[data-pid] .nm::before{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+    .rvcat{position:absolute;z-index:100002;display:flex;flex-wrap:wrap;gap:4px;max-width:330px;background:#141219;border:1px solid #8b6cf6;padding:8px;box-shadow:0 10px 30px rgba(0,0,0,.6)}
+    .rvcat b{width:100%;font:800 10px/1 var(--body,Inter,sans-serif);letter-spacing:.14em;color:#8b6cf6;margin:0 0 4px}
+    .rvcat .rvb{height:26px;padding:0 9px;text-transform:lowercase;cursor:pointer}
+    .rvcat .rvb.on{background:#8b6cf6;color:#fff}`;
+    document.head.appendChild(cst);
+    window.addEventListener("pointerdown", (e) => { if (e.target.closest && !e.target.closest(".rvcat")) catClose(); }, true);
+  }
   // drag a marker to move its comment in time
   let md = null, mdT = 0;
   window.addEventListener("pointerdown", (e) => {
@@ -549,6 +584,9 @@
     if (t.closest(".rvorg")) { e.stopPropagation(); return orgClick(e, t); }
     if (org && !t.closest(".rvos,.rvom")) closeOrg();
     if (Date.now() - mdT < 350 && t.closest(".rvm")) { e.preventDefault(); e.stopPropagation(); return; }
+    if (t.closest(".rvcat")) return;
+    const nmc = CAT_PICK && t.closest(".pv button[data-pid] .nm");
+    if (nmc && t === nmc) { const nt = nmc.querySelector(".nmt"); if (!nt || e.clientX < nt.getBoundingClientRect().left) { e.preventDefault(); e.stopPropagation(); catPick(nmc.closest("button[data-pid]"), e); return; } }
     const nmt = t.closest(".pv button[data-pid] .nmt"); if (nmt) { e.preventDefault(); e.stopPropagation(); inlineRename(nmt.closest("button[data-pid]"), nmt); return; }
     if (t.closest(".rvr,.rvc,.rvov") && !t.closest("[data-rv],[data-a]")) { e.preventDefault(); e.stopPropagation(); return; }
     // shift-click the waveform = comment at that spot
