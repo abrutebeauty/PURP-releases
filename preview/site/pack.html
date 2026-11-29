@@ -64,7 +64,7 @@
   </div>
 </aside>
 
-<script src="/shop.js?v=115"></script>
+<script src="/shop.js?v=116"></script>
 <script src="/cardmerge.js?v=4"></script>
 <script src="/free-picks.js?v=3"></script>
 <script>
@@ -140,7 +140,7 @@ function render() {
   const nPrev = typeof LOOK_ON !== "undefined" && LOOK_ON ? (LOOK.prev == null ? 6 : +LOOK.prev) : 0, shown = p.sounds.filter((s) => !s.hidden).length;
   let allOpen = PK_COLS || !nPrev || shown <= nPrev + 2; try { if (sessionStorage.getItem("ck-all:" + p.id)) allOpen = true; } catch (e) {}
   const tops = nPrev ? topPicks(p, nPrev, (k) => rk(k)).map((x) => { const k = String(x.name).split(/\s+/)[0].toUpperCase(); const y = shortN(x, k); delete y._pid; return y; }) : [];
-  $("#pkSounds").innerHTML = (nPrev && tops.length ? `<div class="tpv" style="--cv:url('${esc(abs(p.cover))}')"><h3 class="sg tpvh${PREV_BIG ? " pvbig" : ""}" data-k="_all"${ADMIN ? ` data-prevpick="${esc(p.id)}"` : ""}>${PK_COLS ? (PREV_BIG ? `${esc(p.name)} <span class="pvb">Preview</span>` : `${esc(p.name)}<span>preview</span>`) : `Top sounds<span>${tops.length}</span>`}${lk("_all")}</h3><div class="pv big mood">${sounds({ sounds: tops })}</div>
+  $("#pkSounds").innerHTML = (nPrev ? `<div class="tpv" style="--cv:url('${esc(abs(p.cover))}')"><h3 class="sg tpvh${PREV_BIG ? " pvbig" : ""}" data-k="_all"${ADMIN ? ` data-prevpick="${esc(p.id)}"` : ""}>${PK_COLS ? (PREV_BIG ? `${esc(p.name)} <span class="pvb">Preview</span>` : `${esc(p.name)}<span>preview</span>`) : `Top sounds<span>${tops.length}</span>`}${lk("_all")}</h3>${tops.length ? `<div class="pv big mood">${sounds({ sounds: tops })}</div>` : `<p class="tpe" style="margin:18px 0 6px;font:600 13px/1 ui-monospace,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;opacity:.55">empty</p>`}
     ${allOpen ? "" : `<button class="btn seeall" data-seeall>See all ${shown} sounds</button>`}</div>` : "") + `<div id="pkAll">${allOpen ? allHTML() : ""}</div>`;
   window.__ckAll = () => { try { sessionStorage.setItem("ck-all:" + p.id, 1); } catch (e) {} $("#pkAll").innerHTML = allHTML(); $("#pkAll").classList.add("rev"); document.querySelector("[data-seeall]")?.remove(); watchWaves($("#pkAll")); document.dispatchEvent(new Event("ck-allin")); };
   // (old swap removed: pkTopSet keeps the painted img in place)
