@@ -126,9 +126,9 @@
 
   .rvb.rvver{padding:0 10px;font-family:var(--mono,monospace);letter-spacing:.04em}
   .rvb.rvver.sel{background:#8b6cf6;color:#fff}
-  .rvvw{display:inline-flex;flex-direction:column;align-items:flex-start;gap:4px;flex:none;margin-right:8px}
   html.rvw .pv button[data-pid] .rvr.rvvr{align-items:flex-start}
-  .rvsyn{font:700 8px/1 var(--mono,monospace);letter-spacing:.06em;color:#9a94ad;text-transform:uppercase;white-space:nowrap;line-height:1;font-style:normal;pointer-events:none}
+  html.rvw .pv button[data-pid] .rvvr .rvvw{display:inline-flex!important;flex-direction:column!important;align-items:flex-start!important;gap:5px!important;flex:0 0 auto!important;min-width:max-content!important;margin-right:10px!important;position:static!important}
+  html.rvw .pv button[data-pid] .rvvr .rvsyn{display:block!important;position:static!important;font:700 9px/1 var(--mono,monospace)!important;letter-spacing:.06em!important;color:#9a94ad!important;text-transform:uppercase!important;white-space:nowrap!important;pointer-events:none;margin:0!important;padding:0!important;width:auto!important;height:auto!important;background:none!important}
 
   .rvb.rvver.use{background:#3ddc84;color:#0b0a0e}
   .rvb.rvver.use.sel::after{content:"";width:6px;height:6px;border-radius:50%;background:#0b0a0e;flex:none}
@@ -188,10 +188,10 @@
      build records and by re-rendering: Travis Core I previews = TOY MACHINE V2 (re-render matches 0.98-0.99); Crystal Core I = Serum 1 with a
      mix chain (cc-pack preview.py); every other synth pack = Serum 1 (Mac pedalboard renders of the .fxp); V2 renders and editor saves =
      TOY MACHINE V3; drum packs = the sample itself. Turn off: SYN_LABEL = false */
-  const SYN_LABEL = true, SYN_V1 = { "travis-core-i": "TOY MACHINE V2", "crystal-core-i": "SERUM 1 + FX" };
+  const SYN_LABEL = true, SYN_V1 = { "travis-core-i": "TM V2", "crystal-core-i": "SERUM 1 + FX" };
   const synOf = (c, v) => { if (!c) return ""; const drum = /(^|-)(drums?|kit)(-|$)/.test(String(c.p.id || "")) || c.p.type === "drums";
     if (v.id === "v1") return drum ? "SAMPLE" : c.p.id === "free-sampler" ? "" : SYN_V1[c.p.id] || "SERUM 1";
-    if (v.v3) return v.v3.drum ? "KILLDRUM" : "TOY MACHINE V3";
+    if (v.v3) return v.v3.drum ? "KILLDRUM" : "TM V3";
     return "UPLOAD"; };
   const verList = (b) => { const c = ctx(b), o = rec(b), mine = o && o.vers ? o.vers : [], s2 = v2Of(c);
     const st = s2 ? [{ id: "v2r", name: "V" + (mine.length + 2), file: "/" + s2.f.replace(/^\//, ""), v3: { notes: s2.n || null, base: true, grid: !!s2.n } }] : [];
@@ -403,7 +403,7 @@
     // versions row
     const vs = verList(b), sel = selV(b), inuse = useV(b), vr = b.querySelector(".rvvr"), sg = oSrc(b), mg = oMidi(b), sl = sg.c, ml = midiLabel(mg), sig = JSON.stringify([vs.map((x) => x.id + x.name), sel, inuse, sl, ml]);
     if (vr && vr.dataset.sig !== sig) { vr.dataset.sig = sig;
-      vr.innerHTML = vs.map((x) => { const em = `<em class="rvb rvver${x.id === sel ? " sel" : ""}${x.id === inuse ? " use" : ""}" data-rv="ver" data-v="${esc(x.id)}">${esc(x.name)}</em>`, sy = SYN_LABEL ? synOf(c, x) : ""; return sy ? `<span class="rvvw">${em}<i class="rvsyn" title="Exported from">${esc(sy)}</i></span>` : em; }).join("") + `<em class="rvb rvvnew rvsq" data-rv="vnew">+</em><span class="rvsp"></span><em class="rvb rvos${sl === "?" ? " none" : ""}" data-rv="orgs" title="Where the sound came from">${esc(sl)}</em><em class="rvb rvom${ml === "?" ? " none" : ""}" data-rv="orgm" title="Where the MIDI came from">${esc(ml)}</em><em class="rvb rvsq" data-rv="dl">${DL_I}</em>`; }
+      vr.innerHTML = vs.map((x) => { const em = `<em class="rvb rvver${x.id === sel ? " sel" : ""}${x.id === inuse ? " use" : ""}" data-rv="ver" data-v="${esc(x.id)}">${esc(x.name)}</em>`, sy = SYN_LABEL ? synOf(c, x) : ""; return sy ? `<span class="rvvw">${em}<span class="rvsyn" title="Exported from">${esc(sy)}</span></span>` : em; }).join("") + `<em class="rvb rvvnew rvsq" data-rv="vnew">+</em><span class="rvsp"></span><em class="rvb rvos${sl === "?" ? " none" : ""}" data-rv="orgs" title="Where the sound came from">${esc(sl)}</em><em class="rvb rvom${ml === "?" ? " none" : ""}" data-rv="orgm" title="Where the MIDI came from">${esc(ml)}</em><em class="rvb rvsq" data-rv="dl">${DL_I}</em>`; }
     // comment list
     const list = b.querySelector(".rvc"), shown = cm.filter((x) => x.txt || x.id === editId), csig = JSON.stringify([shown.map((x) => [x.id, x.txt, x.t, x.x, x.v]), sel]);
     if (list && list.dataset.sig !== csig) { list.dataset.sig = csig;
