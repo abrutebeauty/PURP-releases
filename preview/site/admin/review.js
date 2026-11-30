@@ -197,12 +197,17 @@
   const SYN_LABEL = true, SYN_V1 = { "travis-core-i": "TM V2", "crystal-core-i": "SERUM 1 + FX" };
   const synOf = (c, v) => { if (!c) return ""; const drum = /(^|-)(drums?|kit)(-|$)/.test(String(c.p.id || "")) || c.p.type === "drums";
     if (v.id === "v1") return drum ? "SAMPLE" : c.p.id === "free-sampler" ? "" : SYN_V1[c.p.id] || "SERUM 1";
-    if (v.v3 && v.v3.cut) return synOf(c, { id: "v1" });
+    if (v.v3 && (v.v3.cut || v.v3.same)) return synOf(c, { id: "v1" });
     if (v.v3) return v.v3.drum ? "KILLDRUM" : "TM V3";
     return "UPLOAD"; };
   const verList = (b) => { const c = ctx(b), o = rec(b), mine = o && o.vers ? o.vers : [], s2 = v2Of(c);
     const st = s2 ? [{ id: "v2r", name: "V" + (mine.length + 2), file: "/" + s2.f.replace(/^\//, ""), v3: { notes: s2.n || null, base: true, grid: !!s2.n } }] : [];
+    /* ALL VERSIONS (Eman 30 Nov "make sure all the buttons are there like V1 V2 V3"): every sound shows V1, V2 and V3. Where no V2 render or no
+       start fix exists, that button plays the V1 audio itself (same synth label as V1), never a different-sounding render. Turn off: ALL_VERS = false */
+    const ALL_VERS = true, v1f = b.dataset.rvo || c.s.file;
+    if (ALL_VERS && !s2 && v2List) st.push({ id: "v2r", name: "V" + (mine.length + 2), file: v1f, v3: { base: true, same: true } });
     const s3 = v3Of(c); if (s3) st.push({ id: "v3c", name: "V" + (mine.length + 2 + st.length), file: "/" + s3.f.replace(/^\//, ""), v3: { notes: s3.n, base: true, grid: true, cut: true } });
+    else if (ALL_VERS && v3List) st.push({ id: "v3c", name: "V" + (mine.length + 2 + st.length), file: v1f, v3: { base: true, same: true } });
     return [{ id: "v1", name: "V1", file: b.dataset.rvo || c.s.file }].concat(mine.length ? mine.concat(st) : st); };
   const curV = new Map();   // card key -> selected version id (this visit only)
   const vKey = (b) => b.dataset.pid + "|" + kOf((ctx(b) || { s: {} }).s.file);
