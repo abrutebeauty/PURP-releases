@@ -126,6 +126,10 @@
 
   .rvb.rvver{padding:0 10px;font-family:var(--mono,monospace);letter-spacing:.04em}
   .rvb.rvver.sel{background:#8b6cf6;color:#fff}
+  .rvvw{display:inline-flex;flex-direction:column;align-items:flex-start;gap:4px;flex:none;margin-right:8px}
+  html.rvw .pv button[data-pid] .rvr.rvvr{align-items:flex-start}
+  .rvsyn{font:700 8px/1 var(--mono,monospace);letter-spacing:.06em;color:#9a94ad;text-transform:uppercase;white-space:nowrap;line-height:1;font-style:normal;pointer-events:none}
+
   .rvb.rvver.use{background:#3ddc84;color:#0b0a0e}
   .rvb.rvver.use.sel::after{content:"";width:6px;height:6px;border-radius:50%;background:#0b0a0e;flex:none}
   .rvb.rvuseb.on{background:#3ddc84;color:#0b0a0e}
@@ -180,6 +184,15 @@
   const STATIC_V2 = true; let v2List = null;
   if (STATIC_V2) fetch("/admin/v3/v2.json?t=" + Date.now()).then((r) => (r.ok ? r.json() : {})).then((j) => { v2List = j || {}; document.querySelectorAll(".rvvr").forEach((x) => (x.dataset.sig = "")); setTimeout(() => { try { later(); } catch (e) {} }, 0); }).catch(() => { v2List = {}; });
   const v2Of = (c) => { if (!v2List || !c) return null; const sl = String(kOf(c.s.file)).split("/").pop().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); return (v2List[c.p.id] || {})[sl] || null; };
+  /* SYNTH LABEL (Eman 30 Nov): under each version button, the synth + version that audio was exported from. Checked 30 Nov against the
+     build records and by re-rendering: Travis Core I previews = TOY MACHINE V2 (re-render matches 0.98-0.99); Crystal Core I = Serum 1 with a
+     mix chain (cc-pack preview.py); every other synth pack = Serum 1 (Mac pedalboard renders of the .fxp); V2 renders and editor saves =
+     TOY MACHINE V3; drum packs = the sample itself. Turn off: SYN_LABEL = false */
+  const SYN_LABEL = true, SYN_V1 = { "travis-core-i": "TOY MACHINE V2", "crystal-core-i": "SERUM 1 + FX" };
+  const synOf = (c, v) => { if (!c) return ""; const drum = /(^|-)(drums?|kit)(-|$)/.test(String(c.p.id || "")) || c.p.type === "drums";
+    if (v.id === "v1") return drum ? "SAMPLE" : c.p.id === "free-sampler" ? "" : SYN_V1[c.p.id] || "SERUM 1";
+    if (v.v3) return v.v3.drum ? "KILLDRUM" : "TOY MACHINE V3";
+    return "UPLOAD"; };
   const verList = (b) => { const c = ctx(b), o = rec(b), mine = o && o.vers ? o.vers : [], s2 = v2Of(c);
     const st = s2 ? [{ id: "v2r", name: "V" + (mine.length + 2), file: "/" + s2.f.replace(/^\//, ""), v3: { notes: s2.n || null, base: true, grid: !!s2.n } }] : [];
     return [{ id: "v1", name: "V1", file: b.dataset.rvo || c.s.file }].concat(mine.length ? mine.concat(st) : st); };
@@ -390,7 +403,7 @@
     // versions row
     const vs = verList(b), sel = selV(b), inuse = useV(b), vr = b.querySelector(".rvvr"), sg = oSrc(b), mg = oMidi(b), sl = sg.c, ml = midiLabel(mg), sig = JSON.stringify([vs.map((x) => x.id + x.name), sel, inuse, sl, ml]);
     if (vr && vr.dataset.sig !== sig) { vr.dataset.sig = sig;
-      vr.innerHTML = vs.map((x) => `<em class="rvb rvver${x.id === sel ? " sel" : ""}${x.id === inuse ? " use" : ""}" data-rv="ver" data-v="${esc(x.id)}">${esc(x.name)}</em>`).join("") + `<em class="rvb rvvnew rvsq" data-rv="vnew">+</em><span class="rvsp"></span><em class="rvb rvos${sl === "?" ? " none" : ""}" data-rv="orgs" title="Where the sound came from">${esc(sl)}</em><em class="rvb rvom${ml === "?" ? " none" : ""}" data-rv="orgm" title="Where the MIDI came from">${esc(ml)}</em><em class="rvb rvsq" data-rv="dl">${DL_I}</em>`; }
+      vr.innerHTML = vs.map((x) => { const em = `<em class="rvb rvver${x.id === sel ? " sel" : ""}${x.id === inuse ? " use" : ""}" data-rv="ver" data-v="${esc(x.id)}">${esc(x.name)}</em>`, sy = SYN_LABEL ? synOf(c, x) : ""; return sy ? `<span class="rvvw">${em}<i class="rvsyn" title="Exported from">${esc(sy)}</i></span>` : em; }).join("") + `<em class="rvb rvvnew rvsq" data-rv="vnew">+</em><span class="rvsp"></span><em class="rvb rvos${sl === "?" ? " none" : ""}" data-rv="orgs" title="Where the sound came from">${esc(sl)}</em><em class="rvb rvom${ml === "?" ? " none" : ""}" data-rv="orgm" title="Where the MIDI came from">${esc(ml)}</em><em class="rvb rvsq" data-rv="dl">${DL_I}</em>`; }
     // comment list
     const list = b.querySelector(".rvc"), shown = cm.filter((x) => x.txt || x.id === editId), csig = JSON.stringify([shown.map((x) => [x.id, x.txt, x.t, x.x, x.v]), sel]);
     if (list && list.dataset.sig !== csig) { list.dataset.sig = csig;
@@ -711,7 +724,7 @@
     const v = verList(b).find((x) => x.id === selV(b)) || verList(b)[0], sp = spr(v.file), url = new URL(sp.u, location.href).href;
     const chip = (b.querySelector(".ck-chip") || {}).textContent || "";
     const el = document.createElement("div"); el.className = "rvlb";
-    el.innerHTML = `<div class="lbx"><div class="lbh"><b class="lbc">${esc(chip)}</b><span class="lbn">${esc(c.s.name || "")}</span><span class="lbv">${esc(v.name)}</span><span class="rvsp"></span><em class="rvb rvsq" data-lb="x">&times;</em></div>
+    el.innerHTML = `<div class="lbx"><div class="lbh"><b class="lbc">${esc(chip)}</b><span class="lbn">${esc(c.s.name || "")}</span><span class="lbv">${esc(v.name)}${SYN_LABEL && synOf(c, v) ? " \u00b7 " + esc(synOf(c, v)) : ""}</span><span class="rvsp"></span><em class="rvb rvsq" data-lb="x">&times;</em></div>
       <div class="lbtabs"><em class="rvb lbtab on" data-lb="tab" data-tab="wave">WAVEFORM + COMMENTS</em><em class="rvb lbtab" data-lb="tab" data-tab="midi">${isDrum(c) ? "KILLDRUM" : V3_EDIT ? "MIDI + TOY MACHINE V3" : "MIDI · TOY MACHINE V1"}</em></div>
       <div class="lbpane" data-pane="wave"><div class="lbw"><canvas></canvas><div class="lbov"></div><i class="lbph"></i></div>
       <div class="lbt"><em class="rvb lbpl" data-lb="play">PLAY</em><span class="lbtm">0:00.0 / 0:00.0</span><span class="rvsp"></span><em class="rvb lbad" data-lb="add">+ COMMENT AT PLAYHEAD</em></div>
