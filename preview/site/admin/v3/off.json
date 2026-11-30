@@ -14,10 +14,7 @@
   "2hollcore-ii-mp3-t-657-242": "V3 sound differs from demo"
  },
  "crystal-core-i": {
-  "cc1-arp-ash-fawn-mp3": "MIDI not same as demo",
-  "cc1-lead-chapel-crown-mp3": "MIDI not same as demo",
-  "cc1-pluck-neon-swarm-mp3": "V3 sound differs from demo",
-  "cc1-stab-night-fever-mp3": "MIDI not same as demo"
+  "cc1-pluck-neon-swarm-mp3": "V3 sound differs from demo"
  },
  "crystal-core-ii": {
   "cc2-lead-hollow-kiss-mp3": "V3 sound differs from demo",
