@@ -976,12 +976,14 @@ const row=document.getElementById('bgRow');BG.forEach(([n],i)=>{const b=document
     { name: 'Delay', on: 'delay_on', amt: 'delay_dry_wet', d: .3334 },
   ];
   const lastSW = [];
+  const oldGuard = () => { try { return !!(window.KT2_TM4_SYNCGUARD_OLD || window.parent.KT2_TM4_SYNCGUARD_OLD); } catch (err) { return !!window.KT2_TM4_SYNCGUARD_OLD; } };
   function syncFromPreset() {
     const S = V4.S;
     MAC[1].base = {}; [1, 2, 3].forEach((n) => { MAC[1].base[n] = typeof S['osc_' + n + '_unison_detune'] === 'number' ? S['osc_' + n + '_unison_detune'] : 4.4; V4.basePan[n] = g('osc_' + n + '_pan', 0); });
     MAC.forEach((m, i) => placeDot(i, m.get()));
     TMRT.forEach((r, i) => { r.p = RTK[i].get(); lastRT[i] = r.p; });
     SWR.forEach((r, i) => { TMSW[i][1] = g(r.on, 0) >= .5 ? 1 : 0; TMSWA[i] = clamp(g(r.amt, r.d), 0, 1); lastSW[i] = TMSWA[i]; });
+    V4.synced = true;
   }
   V4.sync = syncFromPreset;
 
@@ -1086,8 +1088,10 @@ const row=document.getElementById('bgRow');BG.forEach(([n],i)=>{const b=document
       const u = d.amt / 100, v = clamp((u - .15) / .85, 0, 1);
       if (Math.abs(v - (lastV[i] == null ? -9 : lastV[i])) > .004) { lastV[i] = v; MAC[i].set(v); d.off = v < .03 ? 1 : 0; V4.listeners.forEach((f) => f('param')); touch('tm4.' + DISH[i], DISHL[i], v); }
     });
-    TMRT.forEach((r, i) => { if (lastRT[i] !== r.p) { lastRT[i] = r.p; RTK[i].set(r.p); V4.listeners.forEach((f) => f('param')); touch('tm4.' + ['rel', 'cut', 'pan'][i], ['Release', 'Cutoff', 'Pan'][i], r.p); } });
-    SWR.forEach((r, i) => { const v = TMSWA[i]; if (lastSW[i] !== v) { lastSW[i] = v; setP(r.amt, v); V4.listeners.forEach((f) => f('param')); touch('tm3.' + r.amt, r.name + ' level', v); } });
+    // 30 Nov: before the sound has loaded, these rows held the page's placeholder values and wrote them into the lane's sound (9 settings changed
+    // on every open). Now they only record until syncFromPreset ran. KT2_TM4_SYNCGUARD_OLD = old behaviour.
+    TMRT.forEach((r, i) => { if (!V4.synced && !oldGuard()) { lastRT[i] = r.p; return; } if (lastRT[i] !== r.p) { lastRT[i] = r.p; RTK[i].set(r.p); V4.listeners.forEach((f) => f('param')); touch('tm4.' + ['rel', 'cut', 'pan'][i], ['Release', 'Cutoff', 'Pan'][i], r.p); } });
+    SWR.forEach((r, i) => { const v = TMSWA[i]; if (!V4.synced && !oldGuard()) { lastSW[i] = v; return; } if (lastSW[i] !== v) { lastSW[i] = v; setP(r.amt, v); V4.listeners.forEach((f) => f('param')); touch('tm3.' + r.amt, r.name + ' level', v); } });
   }
   // right-click Automate on the dish controls (inside the DAW): a marker, a right-hand display or an ON row's amount knob; the DAW opens its Automate menu
   const DISH = ['space', 'analog', 'motion', 'filter', 'tape', 'clip'], DISHL = ['Space', 'Analog', 'Motion', 'Filter', 'Tape', 'Clip'];
