@@ -184,6 +184,12 @@
   const STATIC_V2 = true; let v2List = null;
   if (STATIC_V2) fetch("/admin/v3/v2.json?t=" + Date.now()).then((r) => (r.ok ? r.json() : {})).then((j) => { v2List = j || {}; document.querySelectorAll(".rvvr").forEach((x) => (x.dataset.sig = "")); setTimeout(() => { try { later(); } catch (e) {} }, 0); }).catch(() => { v2List = {}; });
   const v2Of = (c) => { if (!v2List || !c) return null; const sl = String(kOf(c.s.file)).split("/").pop().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); return (v2List[c.p.id] || {})[sl] || null; };
+  /* V3 STARTS ON BEAT 1 (Eman 30 Nov): sounds whose MIDI had one short note before the real part. The V3 audio IS the V1 audio, cut so the
+     real part starts at 0 (so it sounds exactly like V1, same synth label); its MIDI drops the stray note and moves the rest by the same amount.
+     List: admin/v3/v3.json { packId: { slug: { f: "admin/v3/v3/<pack>.mp3#t=a,b", n: notes, cut: beats removed } } }. Turn off: STATIC_V3 = false */
+  const STATIC_V3 = true; let v3List = null;
+  if (STATIC_V3) fetch("/admin/v3/v3.json?t=" + Date.now()).then((r) => (r.ok ? r.json() : {})).then((j) => { v3List = j || {}; document.querySelectorAll(".rvvr").forEach((x) => (x.dataset.sig = "")); setTimeout(() => { try { later(); } catch (e) {} }, 0); }).catch(() => { v3List = {}; });
+  const v3Of = (c) => { if (!v3List || !c) return null; const sl = String(kOf(c.s.file)).split("/").pop().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); return (v3List[c.p.id] || {})[sl] || null; };
   /* SYNTH LABEL (Eman 30 Nov): under each version button, the synth + version that audio was exported from. Checked 30 Nov against the
      build records and by re-rendering: Travis Core I previews = TOY MACHINE V2 (re-render matches 0.98-0.99); Crystal Core I = Serum 1 with a
      mix chain (cc-pack preview.py); every other synth pack = Serum 1 (Mac pedalboard renders of the .fxp); V2 renders and editor saves =
@@ -191,10 +197,12 @@
   const SYN_LABEL = true, SYN_V1 = { "travis-core-i": "TM V2", "crystal-core-i": "SERUM 1 + FX" };
   const synOf = (c, v) => { if (!c) return ""; const drum = /(^|-)(drums?|kit)(-|$)/.test(String(c.p.id || "")) || c.p.type === "drums";
     if (v.id === "v1") return drum ? "SAMPLE" : c.p.id === "free-sampler" ? "" : SYN_V1[c.p.id] || "SERUM 1";
+    if (v.v3 && v.v3.cut) return synOf(c, { id: "v1" });
     if (v.v3) return v.v3.drum ? "KILLDRUM" : "TM V3";
     return "UPLOAD"; };
   const verList = (b) => { const c = ctx(b), o = rec(b), mine = o && o.vers ? o.vers : [], s2 = v2Of(c);
     const st = s2 ? [{ id: "v2r", name: "V" + (mine.length + 2), file: "/" + s2.f.replace(/^\//, ""), v3: { notes: s2.n || null, base: true, grid: !!s2.n } }] : [];
+    const s3 = v3Of(c); if (s3) st.push({ id: "v3c", name: "V" + (mine.length + 2 + st.length), file: "/" + s3.f.replace(/^\//, ""), v3: { notes: s3.n, base: true, grid: true, cut: true } });
     return [{ id: "v1", name: "V1", file: b.dataset.rvo || c.s.file }].concat(mine.length ? mine.concat(st) : st); };
   const curV = new Map();   // card key -> selected version id (this visit only)
   const vKey = (b) => b.dataset.pid + "|" + kOf((ctx(b) || { s: {} }).s.file);
@@ -676,7 +684,7 @@
       try { const ix = v3Cache.has(dir) ? v3Cache.get(dir) : await readJson(dir + "index.json"); v3Cache.set(dir, ix); const nm = String(c.s.name || "").toLowerCase();
         const hit = ix && Object.keys(ix).find((k) => (ix[k].names || []).some((x) => String(x).toLowerCase() === nm)); if (hit) base = await get(hit); } catch (e) { v3Cache.set(dir, null); }
     }
-    if (own && own.base && base) return Object.assign({}, base, { notes: own.notes || base.notes, from: v.name + (own.grid ? " · MIDI ON THE GRID" : "") });
+    if (own && own.base && base) return Object.assign({}, base, { notes: own.notes || base.notes, from: v.name + (own.cut ? " · STARTS ON BEAT 1" : own.grid ? " · MIDI ON THE GRID" : "") });
     if (own && own.preset) { try { const pr = await readJson(new URL(own.preset, location.href).href); return { bpm: own.bpm || (base && base.bpm), key: own.key || (base && base.key) || "", notes: own.notes || [], preset: pr, from: v.name }; } catch (e) { toast("That version's V3 sound did not load, opening the original"); } }
     return base ? Object.assign({ from: "" }, base) : null;
   }
