@@ -26,7 +26,10 @@ window.KillToyAuto = (function () {
   function valueAt(lane, t) {
     const p = lane.points || [];
     if (!p.length) return lane.value != null ? lane.value : 0.5;
-    if (t <= p[0].t) return p[0].v;
+    // Overnight test 30 Nov: at exactly the first point of a line that starts with a step (two points at one time), the value
+    // was the value BEFORE the step, so playing from there (or looping round to it) started loud for a moment and jumped.
+    // The step's later value counts from its own time on. KT2_AUTO_STEP_OLD = as before.
+    if (window.KT2_AUTO_STEP_OLD ? t <= p[0].t : t < p[0].t) return p[0].v;
     const last = p[p.length - 1];
     if (t >= last.t) return last.v;
     let lo = 0, hi = p.length - 1;
@@ -82,6 +85,13 @@ window.KillToyAuto = (function () {
   const pct = (n) => Math.round(n * 100) + "%";
   for (const [path, nm] of [["oscA.level", "Osc A"], ["oscB.level", "Osc B"], ["noise.level", "Grains"], ["drift.amount", "Tape"], ["sub.level", "Sub"], ["sampler.level", "Sampler"]])
     SYNTH[path] = { name: nm, fields: (n) => [[path, n]], text: pct };
+  // TOY MACHINE V3 window knobs (right-click Automate): "tm3.<key>" lines. A V3 lane's lines write the knob on the engine only
+  // (playground.js tmAutoSet). n 0..1 runs linearly over the knob's own range. KT2_TM3_KNOBAUTO_OLD = off (window.js checks it).
+  const addSynthParam = (key, label, lo, hi, fmt, step) => {
+    const path = "tm3." + key, val = (n) => { const v = lo + Math.min(1, Math.max(0, n)) * (hi - lo); return step ? Math.round(v / step) * step : v; };
+    SYNTH[path] = { name: label, v3: key, fields: (n) => [[path, val(n)]], text: (n) => (fmt ? fmt(val(n)) : val(n).toFixed(2)) };
+    return path;
+  };
   // The range each field can take: the engine gets one hidden macro per field that runs
   // linearly from min to max (see playground.js tmInject), so its value is fieldN(path, value).
   const FIELD_RANGE = { "filter.cutoff": [0, 20000], "filter.drive": [0, 72], "filter.push": [0, 48], "ampEnv.r": [0, 40], "out.level": [-36, 6], "out.pan": [-1, 1],
@@ -138,9 +148,40 @@ window.KillToyAuto = (function () {
   // ---- clips moving: the automation under them goes along (lanes with follow on) ------------
   // segs: [{ from, to, len }] = a clip that sat at [from, from+len] now sits at [to, to+len].
   // keep: true for duplicates (the original's automation stays too).
+  // Overnight test 30 Nov: Alt-drag a pattern (a copy), Ctrl+D on a group, and painting copies all make the copy FIRST in
+  // the slot right after its original (duplicateClips) and only then move it to where it lands. The first step wrote
+  // the pattern's lines into that slot, the move took them out again and drew a straight line there instead, so the
+  // automation that sat in the slot after the original (the next bar's points) was flattened for good.
+  // noteDuplicate() remembers the lines as they were; the first move of the fresh copy puts them back and copies the
+  // pattern's lines straight to where the copy lands. KT2_DUP_AUTO_OLD = as before.
+  const pendingDup = [];
+  const lineSig = (track) => JSON.stringify((track.automation || []).map((l) => [l.id, l.points]));
+  function noteDuplicate(track, before, copies) {   // before: [{ id, points }] as they were; copies: [{ copyId, from, len }]
+    if (window.KT2_DUP_AUTO_OLD) return;
+    const now = Date.now();
+    for (let i = pendingDup.length - 1; i >= 0; i--) if (now - pendingDup[i].at > 20000 || pendingDup[i].track === track && copies.some((c) => pendingDup[i].copies.some((d) => d.copyId === c.copyId))) pendingDup.splice(i, 1);
+    pendingDup.push({ track, before, after: lineSig(track), copies, at: now });
+  }
+  function fromFreshCopies(track, segs) {   // segs [{from,to,len}]; returns the segs that were fresh copies, lines restored for them
+    if (window.KT2_DUP_AUTO_OLD || !pendingDup.length) return { fresh: [], rest: segs };
+    const e = pendingDup.find((x) => x.track === track && x.after === lineSig(track) && segs.some((s) => x.copies.some((c) => Math.abs(c.from + c.len - s.from) < 1e-6 && Math.abs(c.len - s.len) < 1e-6)));
+    if (!e) return { fresh: [], rest: segs };
+    const fresh = [], rest = [];
+    for (const s of segs) {
+      const c = e.copies.find((x) => Math.abs(x.from + x.len - s.from) < 1e-6 && Math.abs(x.len - s.len) < 1e-6);
+      if (c) fresh.push({ from: c.from, to: s.to, len: s.len }); else rest.push(s);
+    }
+    for (const l of track.automation || []) { const b = e.before.find((x) => x.id === l.id); if (b) l.points = b.points.map((q) => ({ ...q })); }
+    pendingDup.splice(pendingDup.indexOf(e), 1);
+    return { fresh, rest };
+  }
   function carry(track, segs, keep) {
     segs = segs.filter((s) => s.len > 0 && Math.abs(s.to - s.from) > 1e-6);
     if (!segs.length) return;
+    if (!keep) {
+      const f = fromFreshCopies(track, segs);
+      if (f.fresh.length) { carry(track, f.fresh, true); segs = f.rest; if (!segs.length) return; }
+    }
     for (const lane of track.automation || []) {
       if (lane.follow === false || !(lane.points && lane.points.length)) continue;
       const orig = { points: lane.points };
@@ -226,6 +267,6 @@ window.KillToyAuto = (function () {
     lane.points = clean(keep.concat(pins, thin(rec)));
   }
 
-  return { valueAt, clean, record, thin, carry, name, short, text, findTarget, isPlugin, sameTarget, fits, plugins, SYNTH, FIELD_RANGE, fieldN,
-           volToFrac, fracToVol, dbToLin, toJson, fromJson };
+  return { valueAt, clean, record, thin, carry, name, short, text, findTarget, isPlugin, sameTarget, fits, plugins, SYNTH, FIELD_RANGE, fieldN, addSynthParam,
+           volToFrac, fracToVol, dbToLin, toJson, fromJson, noteDuplicate };
 })();

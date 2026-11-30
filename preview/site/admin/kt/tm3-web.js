@@ -23,7 +23,13 @@
   let list = null;
   const presets = () => (list || (list = pack(1).then((l) => { if (!l.length) { list = null; return []; } return l.concat(MORE.map(([name, group, p]) => ({ name, group, pack: p }))); })));
   // an entry from packs 2..5 has no data until its pack is fetched
-  const fill = (e) => (e.data ? Promise.resolve(e) : pack(e.pack).then((l) => { const f = l.find((x) => x.name === e.name && x.group === e.group); if (f) e.data = f.data; return e; }));
+  // Two presets came out about 20 dB hotter than the other 72 (master peak 2.1, squashed by the safety limiter): their volume is
+  // lowered to 3000 (-13 dB) so they sit with the rest. KT2_TM3_TRIM_OLD loads them as shipped.
+  const LOUD_TRIM = { "BELL - HOLLOW FANG": 3000, "LEAD - RAVEN FIFTH": 3000, "Jennifers Body 19% Accurate": 4000,
+    // 30 Nov offline sweep (chord C3 G3 C4): these peaked 1.3 to 2.1 against a median of 0.4, so the safety limiter was squashing them; volume is amplitude squared, brought to a peak of about 0.6
+    "SICKO": 3398, "LD_FE!N": 4169, "Pluck - Stop Breathing": 4297, "Travis Scott - FE!N 808": 4490 };   // the last one shipped almost silent (volume 323) and is raised to 4000
+  const trimLoud = (e) => { if (!window.KT2_TM3_TRIM_OLD && e && e.data && e.data.settings && LOUD_TRIM[e.name] != null && !e.__trim) { e.__trim = 1; e.data = copy(e.data); e.data.settings.volume = LOUD_TRIM[e.name]; } return e; };
+  const fill = (e) => (e.data ? Promise.resolve(e).then(trimLoud) : pack(e.pack).then((l) => { const f = l.find((x) => x.name === e.name && x.group === e.group); if (f) e.data = f.data; return e; })).then(trimLoud);
   const fromEntry = (e) => ({ engine: "tm3", name: e.name, data: copy(e.data) });
 
   // ---------- engine ----------

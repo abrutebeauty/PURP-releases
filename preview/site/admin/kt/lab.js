@@ -28,9 +28,10 @@
       if (key) await run("setKey", { tonic: key.tonic, minor: key.minor });
       if (init.drum && !window.KT_LAB_DRUM_OFF) return await startDrum(init);   // drum packs (Eman 28 Nov): the sample itself, sliced onto KILLDRUM pads
       log('const pl = await loadPlugins()');
+      // V4 (Eman 30 Nov "KT V4"): the same V3 preset now opens on a TOY MACHINE V4 lane (the V4 window on the V3 engine); KT_LAB_V4_OFF = V3 lane
       // V3 (27 Nov): a sound that has a TOY MACHINE V3 preset opens on a V3 lane with that preset; otherwise the old V1 lane
       const v3 = !!(init.preset && init.preset.engine === "tm3" && window.TM3Web);
-      const pl = await loadPlugins(), tm = (v3 && pl.find((x) => x.key === "builtin:toymachine3")) || pl.find((x) => /toy machine/i.test(x.name) && !/v[23]/i.test(x.name)) || pl.find((x) => /toy machine/i.test(x.name));
+      const pl = await loadPlugins(), tm = (v3 && !window.KT_LAB_V4_OFF && pl.find((x) => x.key === "builtin:toymachine4")) || (v3 && pl.find((x) => x.key === "builtin:toymachine3")) || pl.find((x) => /toy machine/i.test(x.name) && !/v[23]/i.test(x.name)) || pl.find((x) => /toy machine/i.test(x.name));
       log('const r = await run("newInstru');
       const r = await run("newInstrumentLane", { key: tm.key });
       log("lane", JSON.stringify(r)); await openLaneSynth(r.trackId); log("opened", $("iw").hidden, ui.state.tracks.length);

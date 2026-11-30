@@ -197,7 +197,7 @@
   const SYN_LABEL = true, SYN_V1 = { "travis-core-i": "TM V2", "crystal-core-i": "SERUM 1 + FX" };
   const synOf = (c, v) => { if (!c) return ""; const drum = /(^|-)(drums?|kit)(-|$)/.test(String(c.p.id || "")) || c.p.type === "drums";
     if (v.id === "v1") return drum ? "SAMPLE" : c.p.id === "free-sampler" ? "" : SYN_V1[c.p.id] || "SERUM 1";
-    if (v.v3 && (v.v3.cut || v.v3.same)) return synOf(c, { id: "v1" });
+    if (v.v3 && (v.v3.cut || v.v3.same || v.v3.serum)) return synOf(c, { id: "v1" });
     if (v.v3) return v.v3.drum ? "KILLDRUM" : "TM V3";
     return "UPLOAD"; };
   const verList = (b) => { const c = ctx(b), o = rec(b), mine = o && o.vers ? o.vers : [], s2 = v2Of(c);
@@ -206,7 +206,7 @@
        start fix exists, that button plays the V1 audio itself (same synth label as V1), never a different-sounding render. Turn off: ALL_VERS = false */
     const ALL_VERS = true, v1f = b.dataset.rvo || c.s.file;
     if (ALL_VERS && !s2 && v2List) st.push({ id: "v2r", name: "V" + (mine.length + 2), file: v1f, v3: { base: true, same: true } });
-    const s3 = v3Of(c); if (s3) st.push({ id: "v3c", name: "V" + (mine.length + 2 + st.length), file: "/" + s3.f.replace(/^\//, ""), v3: { notes: s3.n, base: true, grid: true, cut: true } });
+    const s3 = v3Of(c); if (s3) st.push({ id: "v3c", name: "V" + (mine.length + 2 + st.length), file: "/" + s3.f.replace(/^\//, ""), v3: { notes: s3.n, base: true, grid: true, cut: !s3.serum, serum: !!s3.serum } });   // serum: re-recorded in real Serum 1 with the fixed MIDI (30 Nov)
     else if (ALL_VERS && v3List) st.push({ id: "v3c", name: "V" + (mine.length + 2 + st.length), file: v1f, v3: { base: true, same: true } });
     return [{ id: "v1", name: "V1", file: b.dataset.rvo || c.s.file }].concat(mine.length ? mine.concat(st) : st); };
   const curV = new Map();   // card key -> selected version id (this visit only)
@@ -738,7 +738,7 @@
     const chip = (b.querySelector(".ck-chip") || {}).textContent || "";
     const el = document.createElement("div"); el.className = "rvlb";
     el.innerHTML = `<div class="lbx"><div class="lbh"><b class="lbc">${esc(chip)}</b><span class="lbn">${esc(c.s.name || "")}</span><span class="lbv">${esc(v.name)}${SYN_LABEL && synOf(c, v) ? " \u00b7 " + esc(synOf(c, v)) : ""}</span><span class="rvsp"></span><em class="rvb rvsq" data-lb="x">&times;</em></div>
-      <div class="lbtabs"><em class="rvb lbtab on" data-lb="tab" data-tab="wave">WAVEFORM + COMMENTS</em><em class="rvb lbtab" data-lb="tab" data-tab="midi">${isDrum(c) ? "KILLDRUM" : V3_EDIT ? "MIDI + TOY MACHINE V3" : "MIDI · TOY MACHINE V1"}</em></div>
+      <div class="lbtabs"><em class="rvb lbtab on" data-lb="tab" data-tab="wave">WAVEFORM + COMMENTS</em><em class="rvb lbtab" data-lb="tab" data-tab="midi">${isDrum(c) ? "KILLDRUM" : V3_EDIT ? (window.KT_LAB_V4_OFF ? "MIDI + TOY MACHINE V3" : "MIDI + TOY MACHINE V4") : "MIDI · TOY MACHINE V1"}</em></div>
       <div class="lbpane" data-pane="wave"><div class="lbw"><canvas></canvas><div class="lbov"></div><i class="lbph"></i></div>
       <div class="lbt"><em class="rvb lbpl" data-lb="play">PLAY</em><span class="lbtm">0:00.0 / 0:00.0</span><span class="rvsp"></span><em class="rvb lbad" data-lb="add">+ COMMENT AT PLAYHEAD</em></div>
       <div class="lbl"></div></div>
@@ -786,7 +786,7 @@
       if (n === "wave") return; try { au.pause(); } catch (e) {}
       const host = el.querySelector(".lbmidi"); if (host.firstChild) return;
       const m = /(\d{2,3})\s*[·.,]\s*([A-G][#b]?m?)/.exec(c.s.meta || "") || [], o = rec(b);
-      const f = document.createElement("iframe"); f.src = "/admin/kt/lab.html?go=1"; f.allow = "autoplay; midi"; host.appendChild(f);
+      const f = document.createElement("iframe"); f.src = "/admin/kt/lab.html?go=1&v=5"; f.allow = "autoplay; midi"; host.appendChild(f);
       const legacy = (o && (Array.isArray(o.midi) ? o.midi : o.notes)) || [];
       if (!V3_EDIT) host.insertAdjacentHTML("beforeend", '<p class="lbmn">Plays through TOY MACHINE V1 on a neutral Init patch (pick any sound in the VST tab). Your notes are saved with this sound.</p>');
       else host.insertAdjacentHTML("beforeend", '<div class="lbsv"><em class="rvb lbsave busy" data-lb="v3save">SAVE AS NEW VERSION</em><span class="lbst">LOADING…</span><span class="lbpn"></span></div>');

@@ -363,6 +363,7 @@
         if (m.data.dead !== undefined) { dead = true; console.warn("TOY MACHINE engine crashed; a new one is made on the next play:", m.data.dead); return; }
         if (m.data.nan !== undefined) { if (m.data.nan === 1 || m.data.nan % 100 === 0) console.warn("TOY MACHINE made a broken sound (NaN); muted that moment and reset the synth (" + m.data.nan + "x)"); return; }
         if (m.data.peak !== undefined) { peak = Math.max(peak, m.data.peak); voices = m.data.voices; dice = m.data.dice || null; arp = m.data.arp == null ? -1 : m.data.arp; } };
+      let liveSeq = 0;
       const frame = (when) => Math.round((when == null ? ctx.currentTime : when) * ctx.sampleRate);
       const send = (type, args, when, order = 2) => node.port.postMessage({ events: [{ frame: frame(when), order, type, args }] });
       const sendTransport = () => opts.getTransport && node.port.postMessage({ transport: { ...opts.getTransport(), ctxAt: ctx.currentTime } });
@@ -378,8 +379,10 @@
         setSample: (s) => s && s.data && node.port.postMessage({ sample: { data: s.data, sampleRate: s.sampleRate } }),
         /** A drop zone sound for slot 0..5 (the preset's drops.items[].slot). */
         setDropSample: (slot, s) => s && s.data && node.port.postMessage({ drop: { slot, data: s.data, sampleRate: s.sampleRate } }),
-        noteOn: (pitch, velocity = 100, when) => send("on", [pitch, velocity], when, 1),
-        noteOff: (pitch, when) => send("off", [pitch], when, 0),
+        // A key played live (no time given) keeps the order it arrived in: a quick tap (note-on and note-off in the same audio
+        // moment) used to sort the off BEFORE the on and the note hung forever. KT2_TM3_LIVEORDER_OLD = old (off always first).
+        noteOn: (pitch, velocity = 100, when) => send("on", [pitch, velocity], when, when == null && !window.KT2_TM3_LIVEORDER_OLD ? 1000 + (liveSeq++ % 1000000) : 1),
+        noteOff: (pitch, when) => send("off", [pitch], when, when == null && !window.KT2_TM3_LIVEORDER_OLD ? 1000 + (liveSeq++ % 1000000) : 0),
         bend: (v, when) => send("bend", [v], when),
         wheel: (v, when) => send("wheel", [v], when),
         /** Many notes at once: [{ pitch, velocity, on: ctxTime, off: ctxTime }]. */

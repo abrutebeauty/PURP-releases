@@ -241,7 +241,7 @@ async function libAdd(s, { trackId, start } = {}) {
                                      laneName: LIB_LANE[s.type] || "Samples", libType: s.type });
   if (!r || r.error) return r;
   if (!t && r.trackId) lib.addTrack = lib.open ? r.trackId : null; // more Adds go on the new lane
-  if (r.clipId) { ui.selectedClip = r.clipId; render(); }
+  if (r.clipId) { ui.selectedClip = r.clipId; pickOnly(); render(); }
   toast(`${s.name} added at bar ${barAt(at)}${t ? " on " + t.name : ""}.`);
   renderLibrary();
   return r;

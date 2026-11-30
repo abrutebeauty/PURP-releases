@@ -14,6 +14,7 @@
     { key: "builtin:toymachine", name: "TOY MACHINE", img: "pick/syn-toymachine.jpg", what: "presets, macros, the disc", stack: true },
     { key: "builtin:toymachine2", name: "TOY MACHINE V2", img: "pick/syn-toymachine.jpg", what: "plays Serum 2 presets", off: () => window.KT2_TM2_OFF || !window.TM2Web || !window.ToyMachine2 },   // 26 Nov, playground/tm2-web.js
     { key: "builtin:toymachine3", name: "TOY MACHINE V3", img: "pick/syn-toymachine.jpg", what: window.KT2_TM3_ONEPACK_OLD ? "new engine, 15 presets" : "new engine, 74 presets", off: () => window.KT2_TM3_OFF || !window.TM3Web || !window.ToyMachine3 },   // 27 Nov, playground/tm3-web.js
+    { key: "builtin:toymachine4", name: "TOY MACHINE V4", img: "/_blob/0dd8c0b1e5998795b2fb9ada8fe59f64", what: "play the dish, full engine tab, 195 sounds", off: () => window.KT2_TM4_OFF || window.KT2_TM3_OFF || !window.TM3Web || !window.ToyMachine3 || !window.TM4UI },   // 30 Nov, playground/tm4-ui.js
     { key: "builtin:blob", name: "BLOB", img: "pick/syn-blob.jpg", what: "a sound as a creature", stack: true },
     { key: "builtin:toydrums", name: "KILLDRUM", img: "pick/syn-killdrum.jpg", what: "drums and kits" },
     { key: "builtin:uw808", name: "u wanna 808", img: "pick/syn-uw808.jpg", what: "808 bass" },

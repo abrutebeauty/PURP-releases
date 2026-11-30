@@ -47,6 +47,7 @@
 .tm3u .ks { display: flex; flex-wrap: wrap; gap: 6px 2px; align-items: flex-start; align-content: flex-start; min-width: 0; }
 .tm3u .kn { width: 54px; display: flex; flex-direction: column; align-items: center; gap: 0; cursor: ns-resize; touch-action: none; }
 .tm3u .kn svg { display: block; }
+.tm3u .kn.am .l { color: #8b5cf6; }
 .tm3u .kn .l { font: 700 8px "JetBrains Mono", monospace; letter-spacing: 0.04em; color: var(--mid); text-transform: uppercase; width: 54px; text-align: center; white-space: nowrap; overflow: hidden; }
 .tm3u .kn .v { font: 700 9px "JetBrains Mono", monospace; color: var(--ink); width: 54px; text-align: center; white-space: nowrap; overflow: hidden; height: 12px; }
 .tm3u .kn.big svg { width: 84px; height: 84px; }
@@ -144,6 +145,21 @@
   const OUT = [K("polyphony", "VOICES", 1, 32, 8, int, 1), K("voice_transpose", "SEMI", -48, 48, 0, (v) => sgn(Math.round(v), 0), 1), K("voice_tune", "TUNE", -1, 1, 0, (v) => sgn(v * 100, 0)), K("portamento_time", "GLIDE", -10, 4, -10, (v) => (v <= -9.9 ? "OFF" : secs(Math.pow(2, v)))), K("pitch_bend_range", "BEND", 0, 48, 2, int, 1)].map(reg);
   for (let i = 1; i <= 4; i++) reg(K("macro_control_" + i, "", 0, 1, 0));
   const PAGES = ["OSC", "FILTER", "ENV", "LFO", "FX", "MACROS"];
+  // ---------- automation: every knob can get a line on its lane (right-click Automate); KT2_TM3_KNOBAUTO_OLD = off ----------
+  // Registered at load so a saved session's "tm3.<key>" lines work before the window is ever opened.
+  const AUTOK = {};   // key -> { label }
+  (function () {
+    const A = window.KillToyAuto; if (!A || !A.addSynthParam) return;
+    const add = (grp, k) => { if (!k || k.choice || k.toggle || k.min == null) return; const label = (grp + " " + (k.label || k.key)).trim(); AUTOK[k.key] = { label }; A.addSynthParam(k.key, label, k.min, k.max, (v) => String(k.fmt(v)), k.step); };
+    for (let n = 1; n <= 3; n++) oscKnobs(n).ks.forEach((k) => add("Osc " + n, k));
+    SAMPLE.ks.forEach((k) => add("Sample", k));
+    for (const f of [1, 2]) filtKnobs("filter_" + f + "_").ks.forEach((k) => add("Filter " + f, k));
+    OUT.forEach((k) => add("Voice", k));
+    for (let n = 1; n <= 3; n++) envKnobs(n).ks.forEach((k) => add("Env " + n, k));
+    for (let n = 1; n <= 4; n++) lfoKnobs(n).ks.forEach((k) => add("LFO " + n, k));
+    for (const [t, , , ks] of FX) ks.forEach((k) => add(t[0] + t.slice(1).toLowerCase(), k));
+    for (let i = 1; i <= 4; i++) add("", K("macro_control_" + i, "Macro " + i, 0, 1, 0, pct));
+  })();
 
   // ---------- pictures ----------
   const shape = (p, q) => (Math.abs(q) < 0.005 ? p : (Math.exp(q * p) - 1) / (Math.exp(q) - 1));
@@ -240,11 +256,21 @@
       };
       const set = (n) => { n = Math.max(0, Math.min(1, n)); let v = c.min + n * (c.max - c.min); if (c.step) v = Math.round(v / c.step) * c.step; if (v === val(c.key) && S()[c.key] != null) return; send(c.key, v); show(); redrawPics(); if (onChange) onChange(); };
       let y0 = 0, n0 = 0, drag = false;
-      w.addEventListener("pointerdown", (e) => { drag = true; y0 = e.clientY; n0 = norm(val(c.key)); step++; w.setPointerCapture(e.pointerId); e.preventDefault(); });
+      w.addEventListener("pointerdown", (e) => { if (e.button) return; drag = true; y0 = e.clientY; n0 = norm(val(c.key)); step++; w.setPointerCapture(e.pointerId); e.preventDefault(); });
       w.addEventListener("pointermove", (e) => { if (!drag) return; set(n0 + ((y0 - e.clientY) / (e.shiftKey ? 600 : 150))); });
       const end = () => { drag = false; }; w.addEventListener("pointerup", end); w.addEventListener("pointercancel", end);
       w.addEventListener("dblclick", () => { step++; set(norm(c.def)); });
       w.addEventListener("wheel", (e) => { e.preventDefault(); step++; set(norm(val(c.key)) + (e.deltaY < 0 ? 0.02 : -0.02)); }, { passive: false });
+      if (AUTOK[c.key] && !window.KT2_TM3_KNOBAUTO_OLD) {
+        const ainfo = () => ({ param: "tm3." + c.key, label: AUTOK[c.key].label, value: Math.max(0, Math.min(1, norm(val(c.key)))) });
+        const hasLine = () => { try { const h = findPlugin(pid); return !!(h && h.t && (h.t.automation || []).some((l) => l.target && l.target.type === "synth" && l.target.param === "tm3." + c.key)); } catch (e) { return false; } };
+        const mark = () => w.classList.toggle("am", hasLine()); mark();
+        w.addEventListener("contextmenu", (e) => { e.preventDefault(); e.stopPropagation(); try { const h = findPlugin(pid), i = ainfo(); if (h && h.t && ui.state.canAutomate) { automateItemMenu(atMouse(e), h.t, { type: "synth", param: i.param }, i.label + " \u00b7 TOY MACHINE", i.value); [500, 1500, 4000, 9000].forEach((d) => setTimeout(mark, d)); } } catch (err) { console.warn("[TM3] automate", err); } });
+        const touch = (end) => { try { const h = findPlugin(pid), i = ainfo(); if (h && h.t) autoTouch(h.t, { type: "synth", param: i.param }, i.value, i.label, end); } catch (err) { /* host has no automation */ } };
+        w.addEventListener("pointermove", () => { if (drag) touch(false); });
+        w.addEventListener("pointerup", () => touch(true));
+        w.addEventListener("wheel", () => touch(false), { passive: true });
+      }
       kshow.set(c.key, show); show(); return w;
     };
     const panel = (title, on, kids, extra) => {
@@ -394,9 +420,26 @@
             sampPk = { pk, name: String(sm.name || "SAMPLE") };
           }
         } catch (e) { sampPk = null; }
+        if (!sampPk && !window.KT2_TM3_SAMPLE_OLD) fetchPeaks("SAMPLE");   // a sample loaded here or by a drop lives on the lane, not in the preset
         if (!closed) redrawPics();
       }, 20);
       return null;
+    };
+    const fetchPeaks = (name) => Promise.resolve(run("toyMachineSamplePeaks", { pluginId: pid })).then((r) => { if (r && r.ok && !closed) { sampPk = { pk: r.peaks.map((v) => [-v, v]), name }; redrawPics(); } }).catch(() => {});
+    // LOAD / drop a sound file into the SAMPLE panel (KT2_TM3_SAMPLE_OLD = no loader, as before)
+    const loadSampleFile = async (file) => {
+      if (!file) return;
+      try {
+        const D = window.purpPlaygroundDebug, ac = (D && D.ctx) || new (window.AudioContext || window.webkitAudioContext)();
+        const buf = await ac.decodeAudioData(await file.arrayBuffer());
+        const n = Math.min(buf.length, Math.round(buf.sampleRate * 30)), mono = new Float32Array(n), chs = buf.numberOfChannels;
+        for (let c = 0; c < chs; c++) { const d = buf.getChannelData(c); for (let i = 0; i < n; i++) mono[i] += d[i] / chs; }
+        await run("toyMachineSetSample", { pluginId: pid, data: mono, sampleRate: buf.sampleRate, name: file.name });
+        step++; send("sample_on", 1);
+        await fetchPeaks(String(file.name || "SAMPLE").replace(/\.[^.]+$/, ""));
+        buildPage();
+        if (typeof toast === "function") toast("Sample loaded: " + file.name + (buf.length > n ? " (first 30 s)" : ""));
+      } catch (e) { if (typeof toast === "function") toast("Couldn't read that sound file.", true); }
     };
     const sampleLcd = () => lcd(96, (g, w, h) => {
       const sp = samplePeaks(), mid = h / 2, lv = val("sample_level");
@@ -449,7 +492,14 @@
           body.append(panel("OSC " + n, o.on, [cs, ks], oscLcd(n)));
         }
         const chips = el("div", "ks"); chips.append(chip("sample_loop", "LOOP"), chip("sample_keytrack", "KEYTRACK"), chip("sample_bounce", "BOUNCE"));
-        body.append(panel("SAMPLE", SAMPLE.on, [chips, knobRow(SAMPLE.ks)], sampleLcd()));
+        const slcd = sampleLcd();
+        if (!window.KT2_TM3_SAMPLE_OLD) {
+          const inp = document.createElement("input"); inp.type = "file"; inp.accept = "audio/*,.wav,.mp3,.m4a,.ogg,.flac,.aif,.aiff"; inp.style.display = "none"; inp.onchange = () => { loadSampleFile(inp.files && inp.files[0]); inp.value = ""; };
+          const ld = el("div", "chp ld", "LOAD SAMPLE"); ld.title = "Load a sound file (or drop one on the picture)"; ld.style.cursor = "pointer"; ld.style.border = "1px solid #15141a"; ld.style.padding = "2px 6px"; ld.onclick = () => inp.click();
+          chips.append(ld, inp);
+          if (slcd) { slcd.addEventListener("dragover", (e) => { e.preventDefault(); }); slcd.addEventListener("drop", (e) => { e.preventDefault(); e.stopPropagation(); loadSampleFile(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]); }); }
+        }
+        body.append(panel("SAMPLE", SAMPLE.on, [chips, knobRow(SAMPLE.ks)], slcd));
       } else if (page === "FILTER") {
         body.classList.add("g2");
         for (const [t, pre] of [["FILTER 1", "filter_1_"], ["FILTER 2", "filter_2_"]]) { const f = filtKnobs(pre); body.append(panel(t, f.on, [knobRow(f.ks, f.cs)], filterLcd(pre, 130))); }
@@ -500,5 +550,5 @@
     obs.observe(into || document.body, { childList: true, subtree: true });
     root.focus({ preventScroll: true });
   }
-  window.TM3UI = { open, version: 1 };
+  window.TM3UI = { open, version: 1, autok: AUTOK };
 })();

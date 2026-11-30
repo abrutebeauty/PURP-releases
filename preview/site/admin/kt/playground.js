@@ -615,10 +615,10 @@ window.purpPlayground = function ({ S, handlers, emit, changed, make, id, bar, f
             clips: parts.map((x) => ({ id: id(), name: x.name || l.name, kind: "midi", start: x.start * spb, length: x.beats * spb, beats: x.beats, offset: 0, take: 0, takes: 0,
                       delay: l.delay || 0, lowShelf: x.lowShelf || 0, notes: x.notes.map((n) => ({ ...n })),
                       plugins: [{ id: id(), name: l.instrument, type: "vst", enabled: true, instrument: true, params: [], ...(l.synth ? { synth: l.synth } : {}),
-                                 ...(/toy machine/i.test(l.instrument || "") && !/toy machine v[23]/i.test(l.instrument || "") ? { toy: { id: l.preset || (l.toyPreset && l.toyPreset.basedOn) || null, preset: l.toyPreset ? JSON.parse(JSON.stringify(l.toyPreset)) : null, song: 1 } } : {}),
+                                 ...(/toy machine/i.test(l.instrument || "") && !/toy machine v[234]/i.test(l.instrument || "") ? { toy: { id: l.preset || (l.toyPreset && l.toyPreset.basedOn) || null, preset: l.toyPreset ? JSON.parse(JSON.stringify(l.toyPreset)) : null, song: 1 } } : {}),
                                  ...(/toy keys/i.test(l.instrument || "") && window.ToyKeys ? { toy: { preset: l.toyPreset ? JSON.parse(JSON.stringify(l.toyPreset)) : ToyKeys.preset(l.preset) || ToyKeys.preset(ToyKeys.DEFAULT) } } : {}),
                                  ...(/toy machine v2/i.test(l.instrument || "") && window.TM2Web ? { toy: { preset: TM2Web.isTm2(l.toyPreset) ? JSON.parse(JSON.stringify(l.toyPreset)) : TM2Web.preset(TM2Web.DEFAULT) } } : {}),   // TOY MACHINE V2 (26 Nov)
-                                 ...(/toy machine v3/i.test(l.instrument || "") && window.TM3Web ? { toy: { preset: TM3Web.isTm3(l.toyPreset) ? JSON.parse(JSON.stringify(l.toyPreset)) : TM3Web.preset(TM3Web.DEFAULT) } } : {}),   // TOY MACHINE V3 (27 Nov), KT2_TM3_OFF
+                                 ...(/toy machine v[34]/i.test(l.instrument || "") && window.TM3Web ? { toy: { preset: TM3Web.isTm3(l.toyPreset) ? JSON.parse(JSON.stringify(l.toyPreset)) : TM3Web.preset(TM3Web.DEFAULT) } } : {}),   // TOY MACHINE V3 (27 Nov), KT2_TM3_OFF
                                  // TOY GTR (13 Nov): { "instrument": "TOY GTR", "preset": "Chorus Clean" } or an inline "toyPreset"
                                  ...(/toy gtr/i.test(l.instrument || "") && window.ToyGtr ? { toy: { preset: l.toyPreset ? JSON.parse(JSON.stringify(l.toyPreset)) : ToyGtr.preset(l.preset) || ToyGtr.preset(ToyGtr.DEFAULT) } } : {}),
                                  ...(l.kit ? { kit: Object.fromEntries(Object.entries(l.kit).map(([p, f]) => [p, keyOf(f.file || f)])),
@@ -1749,6 +1749,7 @@ window.purpPlayground = function ({ S, handlers, emit, changed, make, id, bar, f
   function tmInject(laneId, preset) {
     const t = S.tracks.find((x) => x.id === laneId), lanes = t ? autoOf(t).filter((l) => l.target.type === "synth" && AUTO.SYNTH[l.target.param] && !autoHeld.has(heldKey(t.id, l.target))) : [];
     if (!lanes.length || !preset) return { preset, idx: null };
+    if (preset.engine === "tm3" && !window.KT2_TM3_AUTO_OLD) return { preset, idx: null };   // V3 has no hidden macros: its lines drive the knobs directly (tmAutoSetV3). KT2_TM3_AUTO_OLD = old (a line moved V3 macros 1-4 and did nothing else)
     const p = JSON.parse(JSON.stringify(preset)), idx = {};
     p.macros = p.macros || [];
     const at = position();
@@ -1772,9 +1773,36 @@ window.purpPlayground = function ({ S, handlers, emit, changed, make, id, bar, f
     if (preset && autoOf(S.tracks.find((x) => x.id === laneId) || {}).some((l) => l.target.type === "synth")) s.setPreset(preset);
     else if (preset) { s.__autoBase = preset; s.__autoIdx = null; }
   }
+  // V3 (the web TOY MACHINE V3): the same three sliders (Cutoff, Release, Pan) written to its own knobs, on the engine only (the saved preset keeps what the knobs say).
+  function tmAutoSetV3(s, param, v) {
+    const f = AUTO.SYNTH[param] && AUTO.SYNTH[param].fields(v, s.__autoBase);
+    if (!f) return;
+    const hzNote = (hz) => Math.max(8, Math.min(136, 69 + 12 * Math.log2(Math.max(8, hz) / 440)));
+    if (param === "filter.cutoff") {
+      s.setParam("filter_1_on", 1);
+      s.setParam("filter_1_cutoff", hzNote(f[0][1]));
+      s.setParam("filter_1_drive", Math.max(0, Math.min(20, f[1][1] * 20 / 36)));
+    } else if (param === "ampEnv.r") {
+      s.setParam("env_1_release", Math.pow(Math.max(0, f[0][1]), 0.25));   // V3's release knob is seconds^(1/4)
+    } else if (param === "out.pan") {
+      for (const k of ["osc_1_pan", "osc_2_pan", "osc_3_pan", "sample_pan"]) s.setParam(k, f[0][1]);
+    }
+  }
   function tmAutoSet(s, param, v) {
     const last = s.__autoLast || (s.__autoLast = {});
     if (last[param] === v) return;
+    if (s.isTm3 && !window.KT2_TM3_AUTO_OLD && AUTO.SYNTH[param] && /^(filter\.cutoff|ampEnv\.r|out\.pan)$/.test(param)) { last[param] = v; tmAutoSetV3(s, param, v); return; }
+    if (param.startsWith("tm4.")) {   // a TOY MACHINE V4 dish control (marker, right-hand display): its own 0..1 value, written to the keys the dish writes (playground/tm4-ui.js)
+      if (!s.isTm3 || !window.TM4UI) return;
+      last[param] = v; window.TM4UI.applyAuto(s, param.slice(4), v, s.__autoBase);
+      return;
+    }
+    if (param.startsWith("tm3.")) {   // a V3 window knob (right-click Automate): the knob moves on the engine only; the saved preset keeps what the knob says
+      if (!s.isTm3) return;
+      const f = AUTO.SYNTH[param] && AUTO.SYNTH[param].fields(v, s.__autoBase);
+      if (f) { last[param] = v; s.setParam(AUTO.SYNTH[param].v3, f[0][1]); }
+      return;
+    }
     // a macro: moved like its ring; an effect point: moved on the disc (the other axis from the preset or its own line)
     let m = /^macro\.(\d+)$/.exec(param);
     if (m) { last[param] = v; s.setMacro(+m[1], v); return; }
@@ -1830,7 +1858,9 @@ window.purpPlayground = function ({ S, handlers, emit, changed, make, id, bar, f
     trackGains.clear();
     for (const g of autoGains.values()) g.disconnect();
     autoGains.clear();
-    for (const sg of sendGains.values()) { sg.A.disconnect(); sg.B.disconnect(); }
+    // Overnight 30 Nov (mixer fuzz): a lane's sends only exist for the buses that are send buses now. Deleting SEND A or B, or
+    // turning it into a GROUP, left no sg.A / sg.B, so this threw and Play / Stop / Cmd+Z all failed. KT2_SENDDISC_OLD = as before.
+    for (const sg of sendGains.values()) { if (window.KT2_SENDDISC_OLD) { sg.A.disconnect(); sg.B.disconnect(); } else { for (const g of Object.values(sg)) { try { g.disconnect(); } catch (e) { /* already apart */ } } if (sg._pre) { try { sg._pre.disconnect(); } catch (e) { /* already apart */ } } } }
     sendGains.clear();
     for (const fx of new Set(fxNodes.values())) if (fx.close) fx.close();   // stops worklet effects for good (a lane's shared chain is listed once per clip)
     fxNodes.clear();
@@ -2407,7 +2437,9 @@ window.purpPlayground = function ({ S, handlers, emit, changed, make, id, bar, f
                       { key: "builtin:toykeys", name: "TOY KEYS", group: "KILLTOY", instrument: true },
                       { key: "builtin:toygtr", name: "TOY GTR", group: "KILLTOY", instrument: true },
                       { key: "builtin:toymachine2", name: "TOY MACHINE V2", group: "KILLTOY", instrument: true },
-                      { key: "builtin:toymachine3", name: "TOY MACHINE V3", group: "KILLTOY", instrument: true }];   // TOY MACHINE V3 (27 Nov, playground/tm3-web.js), KT2_TM3_OFF hides it; TOY MACHINE V2 (26 Nov, playground/tm2-web.js), KT2_TM2_OFF hides it   // TOY GTR (13 Nov), KT2_TOYGTR_OFF hides it
+                      { key: "builtin:toymachine3", name: "TOY MACHINE V3", group: "KILLTOY", instrument: true },
+                      { key: "builtin:toymachine4", name: "TOY MACHINE V4", group: "KILLTOY", instrument: true }];   // TOY MACHINE V4 (30 Nov, playground/tm4-ui.js): the V3 engine behind the new window; KT2_TM4_OFF hides it
+      // TOY MACHINE V3 (27 Nov, playground/tm3-web.js), KT2_TM3_OFF hides it; TOY MACHINE V2 (26 Nov, playground/tm2-web.js), KT2_TM2_OFF hides it   // TOY GTR (13 Nov), KT2_TOYGTR_OFF hides it
   // A TOY DRUMS lane made here (not from a song) plays a starter kit from the Library's remade
   // one-shots, and its first clip starts with a simple beat to change.
   // KILLDRUM's nine pads: kick 36, 808 35, perc 37, snare 38, clap 39, closed hat 42, open hat 46, FX 49, texture 51.
@@ -2446,7 +2478,7 @@ window.purpPlayground = function ({ S, handlers, emit, changed, make, id, bar, f
   // dB taken off on lanes made here (t.lvl), measured with bounceMix (13.7, 11.0 and 16.3 LUFS before)
   const UW_STANDARD_DB = { "808": -5.3, lead: -10.0, kt: -6.7 };
   const origListPlugins = handlers.listPlugins;
-  handlers.listPlugins = () => [...origListPlugins(), ...UW_PLUGINS.filter((x) => (x.key !== "builtin:toygtr" || (!window.KT2_TOYGTR_OFF && window.ToyGtr)) && (x.key !== "builtin:toymachine2" || (!window.KT2_TM2_OFF && window.TM2Web && window.ToyMachine2)) && (x.key !== "builtin:toymachine3" || (!window.KT2_TM3_OFF && window.TM3Web && window.ToyMachine3)))];
+  handlers.listPlugins = () => [...origListPlugins(), ...UW_PLUGINS.filter((x) => (x.key !== "builtin:toygtr" || (!window.KT2_TOYGTR_OFF && window.ToyGtr)) && (x.key !== "builtin:toymachine2" || (!window.KT2_TM2_OFF && window.TM2Web && window.ToyMachine2)) && (x.key !== "builtin:toymachine3" || (!window.KT2_TM3_OFF && window.TM3Web && window.ToyMachine3)) && (x.key !== "builtin:toymachine4" || (!window.KT2_TM4_OFF && !window.KT2_TM3_OFF && window.TM3Web && window.ToyMachine3 && window.TM4UI)))];
   for (const name of ["newInstrumentLane", "setInstrument"]) {
     const orig = handlers[name];
     handlers[name] = (args) => {
@@ -2470,10 +2502,10 @@ window.purpPlayground = function ({ S, handlers, emit, changed, make, id, bar, f
           if (p.key === "builtin:toykeys") { if (!wasKeys) x.toy = { preset: tkFirst || (tkFirst = ToyKeys.preset(args.preset || ToyKeys.DEFAULT)) }; }
           else if (p.key === "builtin:toygtr" && window.ToyGtr) { if (!wasGtr) x.toy = { preset: tkFirst || (tkFirst = ToyGtr.preset(args.preset || ToyGtr.DEFAULT) || ToyGtr.preset(ToyGtr.DEFAULT)) }; }
           else if (p.key === "builtin:toymachine2" && window.TM2Web) { if (!wasTm2) x.toy = { preset: tkFirst || (tkFirst = TM2Web.preset(TM2Web.DEFAULT)) }; }
-          else if (p.key === "builtin:toymachine3" && window.TM3Web) { if (!wasTm3) x.toy = { preset: tkFirst || (tkFirst = TM3Web.preset(TM3Web.DEFAULT)) }; }
+          else if ((p.key === "builtin:toymachine3" || p.key === "builtin:toymachine4") && window.TM3Web) { if (!wasTm3) x.toy = { preset: tkFirst || (tkFirst = TM3Web.preset(TM3Web.DEFAULT)) }; }
           else if (wasKeys || wasGtr || wasTm2 || wasTm3) delete x.toy;
         }));
-        if (p.key === "builtin:toykeys" || p.key === "builtin:toygtr" || p.key === "builtin:toymachine2" || p.key === "builtin:toymachine3") { const tps = t.clips.flatMap((c) => c.plugins).filter((x) => x.instrument && x.toy); tps.forEach((q) => (q.toy = tps[0].toy)); }
+        if (p.key === "builtin:toykeys" || p.key === "builtin:toygtr" || p.key === "builtin:toymachine2" || p.key === "builtin:toymachine3" || p.key === "builtin:toymachine4") { const tps = t.clips.flatMap((c) => c.plugins).filter((x) => x.instrument && x.toy); tps.forEach((q) => (q.toy = tps[0].toy)); }
         for (const [pid, k] of [...tmKeys]) if (k.laneId === t.id) handlers.toyMachineClose({ pluginId: pid });   // its keyboard engine was the old instrument
         changed();
       }
@@ -2484,12 +2516,13 @@ window.purpPlayground = function ({ S, handlers, emit, changed, make, id, bar, f
   handlers.newMidiClip = (args) => {
     const r = origNewMidiClip(args);
     const t = S.tracks.find((x) => x.id === args.trackId), c = t && t.clips[t.clips.length - 1];
+    if (c && args.color && !window.KT2_NEWCLIP_COLOR_OLD) c.color = args.color;   // born in its final colour (Eman, 30 Nov): no blue-then-pink change. KT2_NEWCLIP_COLOR_OLD = true: colour set in a second step
     const other = t && t.clips.flatMap((x) => x.plugins).find((x) => x.instrument && x.params && x.params.length && c && !c.plugins.includes(x));
     if (c && t && t.face === "blob") c.plugins.forEach((x) => { if (x.instrument) x.face = "blob"; });   // a BLOB lane's clips play TOY MACHINE
-    if (c && t && (/toy keys|toy gtr/i.test(t.instrument || "") || (/toy machine v2/i.test(t.instrument || "") && window.TM2Web) || (/toy machine v3/i.test(t.instrument || "") && window.TM3Web))) {   // a TOY KEYS (or TOY GTR, TOY MACHINE V2) lane's new pattern plays the lane's sound
-      const gtr = /toy gtr/i.test(t.instrument || "") && window.ToyGtr, v2 = /toy machine v2/i.test(t.instrument || ""), v3 = /toy machine v3/i.test(t.instrument || ""), E = v3 ? window.TM3Web : v2 ? window.TM2Web : gtr ? window.ToyGtr : window.ToyKeys;
+    if (c && t && (/toy keys|toy gtr/i.test(t.instrument || "") || (/toy machine v2/i.test(t.instrument || "") && window.TM2Web) || (/toy machine v[34]/i.test(t.instrument || "") && window.TM3Web))) {   // a TOY KEYS (or TOY GTR, TOY MACHINE V2) lane's new pattern plays the lane's sound
+      const gtr = /toy gtr/i.test(t.instrument || "") && window.ToyGtr, v2 = /toy machine v2/i.test(t.instrument || ""), v3 = /toy machine v[34]/i.test(t.instrument || ""), v4 = /toy machine v4/i.test(t.instrument || ""), E = v3 ? window.TM3Web : v2 ? window.TM2Web : gtr ? window.ToyGtr : window.ToyKeys;
       const had = t.clips.flatMap((x) => x.plugins).find((x) => x.instrument && x.toy && !c.plugins.includes(x));
-      c.plugins.forEach((x) => { if (x.instrument) { x.name = v3 ? "TOY MACHINE V3" : v2 ? "TOY MACHINE V2" : gtr ? "TOY GTR" : "TOY KEYS"; x.toy = had ? had.toy : { preset: E.preset(E.DEFAULT) }; } });
+      c.plugins.forEach((x) => { if (x.instrument) { x.name = v4 ? "TOY MACHINE V4" : v3 ? "TOY MACHINE V3" : v2 ? "TOY MACHINE V2" : gtr ? "TOY GTR" : "TOY KEYS"; x.toy = had ? had.toy : { preset: E.preset(E.DEFAULT) }; } });
     }
     if (c) c.plugins.forEach((x) => { if (uwEnsure(x) && other) { x.params = other.params.map((q) => ({ ...q })); if (other.synth) x.synth = other.synth; } });
     if (c && t && /^(TOY DRUMS|KILLDRUM)$/.test(t.instrument || "")) { // the lane's kit (or the starter kit), and a beat in its first clip
@@ -2818,8 +2851,8 @@ window.purpPlayground = function ({ S, handlers, emit, changed, make, id, bar, f
   // TOY MACHINE V2 (playground/tm2-web.js, 26 Nov) is one too (preset engine "tm2"); window.KT2_TM2_OFF hides its tile.
   const webEng = (pr) => (!pr ? null : window.TM3Web && TM3Web.isTm3(pr) ? window.TM3Web : window.TM2Web && TM2Web.isTm2(pr) ? window.TM2Web : window.ToyGtr && ToyGtr.isGtr(pr) ? window.ToyGtr : window.ToyKeys && ToyKeys.isKeys(pr) ? window.ToyKeys : null);
   const isTK = (pr) => !!webEng(pr);
-  const isTKPlug = (p) => !!p && p.instrument && (/toy keys|toy gtr/i.test(p.name || "") || (/toy machine v2/i.test(p.name || "") && !!window.TM2Web) || (/toy machine v3/i.test(p.name || "") && !!window.TM3Web));
-  const plugEng = (p) => (/toy machine v3/i.test((p && p.name) || "") && window.TM3Web ? window.TM3Web : /toy machine v2/i.test((p && p.name) || "") && window.TM2Web ? window.TM2Web : /toy gtr/i.test((p && p.name) || "") && window.ToyGtr ? window.ToyGtr : window.ToyKeys);   // the web engine a TOY KEYS / TOY GTR plugin defaults to
+  const isTKPlug = (p) => !!p && p.instrument && (/toy keys|toy gtr/i.test(p.name || "") || (/toy machine v2/i.test(p.name || "") && !!window.TM2Web) || (/toy machine v[34]/i.test(p.name || "") && !!window.TM3Web));
+  const plugEng = (p) => (/toy machine v[34]/i.test((p && p.name) || "") && window.TM3Web ? window.TM3Web : /toy machine v2/i.test((p && p.name) || "") && window.TM2Web ? window.TM2Web : /toy gtr/i.test((p && p.name) || "") && window.ToyGtr ? window.ToyGtr : window.ToyKeys);   // the web engine a TOY KEYS / TOY GTR plugin defaults to
   // which engine an engine object is / a preset wants: "keys", "gtr" or "tm" (a swap between them makes a new engine)
   const engKind = (s) => (s.isTm3 ? "tm3" : s.isTm2 ? "tm2" : s.isToyGtr ? "gtr" : s.isToyKeys ? "keys" : "tm");
   const prKind = (pr) => { const E = webEng(pr); return !E ? "tm" : E === window.TM3Web ? "tm3" : E === window.TM2Web ? "tm2" : E === window.ToyGtr ? "gtr" : "keys"; };
@@ -4074,7 +4107,7 @@ window.purpPlayground = function ({ S, handlers, emit, changed, make, id, bar, f
   handlers.openPlugin = ({ pluginId }) => {
     const p = [...S.master.plugins, ...(S.returns || []).flatMap((r) => r.plugins), ...S.tracks.flatMap((t) => [...(t.plugins || []), ...t.clips.flatMap((c) => c.plugins)])].find((x) => x.id === pluginId);
     if (!p) return { error: "That plugin isn't there any more." };
-    if (isTM(p)) return { ok: true, toyMachine: true, blobFace: p.face === "blob", toyKeys: isTKPlug(p) && !/toy gtr|toy machine v[23]/i.test(p.name || "") && !!window.ToyKeys, toyGtr: /toy gtr/i.test(p.name || "") && !!window.ToyGtr, toyMachine2: /toy machine v2/i.test(p.name || "") && !!window.TM2Web, toyMachine3: /toy machine v3/i.test(p.name || "") && !!window.TM3Web };
+    if (isTM(p)) return { ok: true, toyMachine: true, blobFace: p.face === "blob", toyKeys: isTKPlug(p) && !/toy gtr|toy machine v[234]/i.test(p.name || "") && !!window.ToyKeys, toyGtr: /toy gtr/i.test(p.name || "") && !!window.ToyGtr, toyMachine2: /toy machine v2/i.test(p.name || "") && !!window.TM2Web, toyMachine3: /toy machine v3/i.test(p.name || "") && !!window.TM3Web, toyMachine4: /toy machine v4/i.test(p.name || "") && !!window.TM3Web && !!window.TM4UI && !window.KT2_TM4_OFF };
     if (isBLOB(p)) return window.BlobEngine ? { ok: true, blob: true } : { error: "BLOB didn't load on this page." };
     if (p.type === "kttoytune") return window.ToyTuneUI ? { ok: true, toyTune: true } : { error: "TOYTUNE didn't load on this page." };
     if (p.type === "kttoyvox") return window.ToyVoxUI ? { ok: true, toyVox: true } : { error: "TOY VOX didn't load on this page." };
@@ -4260,7 +4293,8 @@ window.purpPlayground = function ({ S, handlers, emit, changed, make, id, bar, f
     : Promise.resolve(false);
   function micStart() {
     mic.on = true; mic.passes = []; mic.segs = []; mic.fill = {}; mic.linger = null;
-    if (mic.failed || !(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) return Promise.resolve(false);
+    if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { mic.err = "unsupported"; return Promise.resolve(false); }
+    if (mic.failed && window.KT2_REC_NOMIC_OLD) return Promise.resolve(false);   // old: one refusal lasted until the page reloaded
     const ready = mic.stream ? Promise.resolve(mic.stream)
       : navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
     return ready.then((stream) => {
@@ -4283,7 +4317,7 @@ window.purpPlayground = function ({ S, handlers, emit, changed, make, id, bar, f
         mic.src.connect(mic.node); mic.node.connect(mute); mute.connect(ctx.destination);
         return true;
       });
-    }, (e) => { mic.failed = true; console.warn("No microphone:", e && e.message); return false; });
+    }, (e) => { mic.failed = true; mic.err = (e && e.name) || "error"; console.warn("No microphone:", e && e.message); return false; });
   }
   function micChunk(x, frame) {
     let pk = 0;
@@ -4341,6 +4375,20 @@ window.purpPlayground = function ({ S, handlers, emit, changed, make, id, bar, f
     setTimeout(() => { if (!mic.on) mic.fill = {}; }, 3200);
   }
   // The pretend take needs the test vocal loaded (another song may be open).
+  // REC-04 (30 Nov, Eman: web records like the desktop app): no microphone, or the browser says no. The take is not made up
+  // from the demo vocal any more: recording stops, the undo step goes, and a message says what to do. KT2_REC_NOMIC_OLD = old.
+  function noMic(dbl) {
+    if (window.KT2_REC_NOMIC_OLD) return pretendReady();
+    if (!S.transport.recording) return;
+    recFrom = null; recClip = null; mic.on = false; mic.segs = [];
+    S.transport.recording = false; halt();
+    if (dbl && handlers.undo) { handlers.undo(); redoStack.length = 0; } else if (undoStack.length) undoStack.pop();   // the record-double lane it made goes too
+    const denied = mic.err === "NotAllowedError" || mic.err === "SecurityError";
+    const msg = denied ? "The browser blocked the microphone. Click the lock icon next to the address, allow Microphone, then press Record again."
+      : "No microphone found. Plug one in or pick one in your computer's sound settings, then press Record again.";
+    if (typeof window.toast === "function") window.toast(msg, true);
+    changed();
+  }
   const pretendReady = () => { if (!buffers.vocals) fetchAudio("vocals", SONG.files.vocals).catch(() => null); };
   const vocalLen = () => (buffers.vocals ? buffers.vocals.duration : 0);
   function passSource(n) { // pass n of the pretend take: a different stretch of the test vocal
@@ -4440,7 +4488,7 @@ window.purpPlayground = function ({ S, handlers, emit, changed, make, id, bar, f
       undoStack.push(snapshot()); if (undoStack.length > 50) undoStack.shift(); redoStack.length = 0; // one Cmd+Z takes the take away
       S.transport.recording = true;
       recFrom = pos;
-      micStart().then((ok) => { if (!ok) pretendReady(); });
+      micStart().then((ok) => { if (!ok) noMic(); });
       // Count-in: the song plays that many bars before the marker (as far back as the song
       // goes), and the take only starts at the marker.
       const lead = S.transport.looping ? 0 : Math.min(pos, (S.countIn || 0) * 4 * (60 / S.bpm));
@@ -4453,7 +4501,7 @@ window.purpPlayground = function ({ S, handlers, emit, changed, make, id, bar, f
       S.transport.playing = false;
       recFrom = args.start;
       S.transport.recording = true;
-      micStart().then((ok) => { if (!ok) pretendReady(); });
+      micStart().then((ok) => { if (!ok) noMic(true); });
       play(args.start);
       micSeg(0);
       return r;
@@ -4553,12 +4601,14 @@ window.purpPlayground = function ({ S, handlers, emit, changed, make, id, bar, f
       const total = Math.max(...ends) + 2, chunks = [[], []];
       const tap = ctx.createScriptProcessor(4096, 2, 2), hush = ctx.createGain();
       hush.gain.value = 0;
-      let got = 0, finished = false;
+      let got = 0, finished = false, drops = 0, t0 = null, lastAt = 0;   // drops: audio buffers the computer missed while recording (a hiccup would be a click in the file)
       const finish = () => {
         if (finished) return; finished = true;
         clearInterval(watch); try { ceiling.disconnect(tap); } catch (e) { /* gone */ } tap.disconnect(); hush.disconnect(); sideBus.gain.value = 1;
         if (S.transport.playing) halt();
         S.transport.looping = wasLooping; S.transport.position = 0; changed();
+        if (t0 != null && (lastAt - t0) * ctx.sampleRate - got > 0.35 * ctx.sampleRate) drops++;   // fewer samples recorded than time passed: the browser dropped buffers
+        if (drops && !window.KT2_EXPORT_GLITCH_OLD) { done({ ok: false, glitch: true, drops, message: "The computer stuttered while the mix was recorded, so that take was thrown away." }); return; }   // exportMix below records it again
         const n = Math.min(got, Math.round(total * ctx.sampleRate)), view = new DataView(new ArrayBuffer(44 + n * 4));
         const str = (o, t) => [...t].forEach((ch, i) => view.setUint8(o + i, ch.charCodeAt(0)));
         str(0, "RIFF"); view.setUint32(4, 36 + n * 4, true); str(8, "WAVEfmt "); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
@@ -4577,6 +4627,8 @@ window.purpPlayground = function ({ S, handlers, emit, changed, make, id, bar, f
       };
       tap.onaudioprocess = (e) => {
         if (finished || !S.transport.playing) return;
+        if (t0 == null) t0 = ctx.currentTime;
+        lastAt = ctx.currentTime;
         for (let c = 0; c < 2; c++) chunks[c].push(new Float32Array(e.inputBuffer.getChannelData(Math.min(c, e.inputBuffer.numberOfChannels - 1))));
         got += e.inputBuffer.length;
         if (got >= total * ctx.sampleRate) finish();
@@ -4597,6 +4649,10 @@ window.purpPlayground = function ({ S, handlers, emit, changed, make, id, bar, f
     },
   });
 
+  // Export mix records the live output in real time. When the computer stutters (a missed audio buffer) that take is dropped and recorded
+  // again, up to 3 times, so a hiccup never ends up as a click in the file. KT2_EXPORT_GLITCH_OLD = keep the first take whatever happens.
+  { const exportOnce = handlers.exportMix;
+    handlers.exportMix = async (a) => { let r; for (let i = 0; i < 3; i++) { r = await exportOnce(a); if (!r || !r.glitch) return r; } return { ok: false, message: "The computer kept stuttering while recording the mix. Close other tabs or apps and try Export again." }; }; }
   // A project opens on the version you were on last time.
   handlers.openSession = ({ name }) => metaReady.then(() => {
     const last = lastOpen(name), song = last && songBuilt(last);
@@ -5095,7 +5151,11 @@ window.purpPlayground = function ({ S, handlers, emit, changed, make, id, bar, f
     const r = busOf(rid);
     if (!r) return { error: "No such bus." };
     r.mode = mode === "group" ? "group" : "send";   // only the routing: its effects stay exactly as they are
-    if (r.mode === "group") for (const t of S.tracks) if (t.sends && t.sends[busLetter(rid)] > 0) t.sends = { ...t.sends, [busLetter(rid)]: 1 };
+    if (r.mode === "group") for (const t of S.tracks) if (t.sends && t.sends[busLetter(rid)] > 0) {
+      t.sends = { ...t.sends, [busLetter(rid)]: 1 };
+      // a sound goes through ONE group (setBusMember keeps that): a lane already in another group leaves it. KT2_ONEGROUP_OLD = as before.
+      if (!window.KT2_ONEGROUP_OLD) for (const o of S.returns) if (o !== r && o.mode === "group" && t.sends[busLetter(o.id)] > 0) t.sends = { ...t.sends, [busLetter(o.id)]: 0 };
+    }
     changed(); busRewire(); return { ok: true };
   };
   handlers.setBusMember = ({ trackId, id: rid, on, amount }) => {
@@ -5134,6 +5194,10 @@ window.purpPlayground = function ({ S, handlers, emit, changed, make, id, bar, f
     changed(); busRewire(); return { ok: true };
   };
 
+  // Overnight 30 Nov (mixer fuzz): setSend straight onto a GROUP bus put a lane in two groups at once. A group takes the whole
+  // lane (all or nothing), so a send to one is "in" or "out", through setBusMember. KT2_ONEGROUP_OLD = as before.
+  { const sendOrig = handlers.setSend, memberRaw = handlers.setBusMember;
+    if (sendOrig && !window.KT2_ONEGROUP_OLD) { handlers.setSend = (args) => { const r = args && busOf("return" + args.send); return r && r.mode === "group" ? memberRaw({ trackId: args.trackId, id: r.id, on: (Number(args.amount) || 0) > 0 }) : sendOrig(args); }; if (sendOrig.undoable) handlers.setSend.undoable = true; } }
   // ---------------------------------------------------------------------------
   // MIX PAGE WIRING (Eman, 11 Nov: "wire them so they work"). The MIX page's knobs used to only
   // draw; now each one is a real part of the sound. window.KT2_MIX_WIRE_OFF = the old picture-only page.
@@ -5688,7 +5752,7 @@ window.purpPlayground = function ({ S, handlers, emit, changed, make, id, bar, f
     const held = new Map();
     for (const t of S.tracks) for (const q of tmPlugins(t)) if (q.toy && (q.toy.drops || q.toy.sample)) { held.set(q.id, { drops: q.toy.drops, sample: q.toy.sample }); q.toy.drops = undefined; q.toy.sample = undefined; }
     let snap;
-    try { snap = structuredClone({ tracks: S.tracks, sections: S.sections, cues: S.cues || {}, bpm: S.bpm, key: S.key, master: S.master, returns: S.returns, comments: S.comments || [], tempo: S.tempo || [], tempoMode: S.tempoMode || "curve" }); }
+    try { snap = structuredClone({ tracks: S.tracks, sections: S.sections, cues: S.cues || {}, loop: [S.loopStart, S.loopEnd], bpm: S.bpm, key: S.key, master: S.master, returns: S.returns, comments: S.comments || [], tempo: S.tempo || [], tempoMode: S.tempoMode || "curve" }); }
     finally {
       const put = (tracks) => { for (const t of tracks) for (const q of tmPlugins(t)) { const h = held.get(q.id); if (h) { if (h.drops) q.toy.drops = h.drops; else delete q.toy.drops; if (h.sample) q.toy.sample = h.sample; else delete q.toy.sample; } } };
       put(S.tracks);
@@ -5697,6 +5761,149 @@ window.purpPlayground = function ({ S, handlers, emit, changed, make, id, bar, f
     return snap;
   };
   const UNDO_NOOP = new Set(["addAutomation", "setNoInstrument", "setLayerLinked", "setBusFold", "setBalance", "setSendPre", "moveClips", "moveClip", "setTrackVolume", "setClipGain", "setReturnVolume", "movePlugin", "moveTrack", "setClipRow", "setClipActive", "moveSection", "setClipColor", "renameClip", "setLanePan", "setLaneOct", "setLaneGap", "setCue", "setTempoMode", "setComments", "setTempoMap", "setClipBounds", "setTrackBus", "setBusMember", "setSend", "setBusMode", "renameBus"]);
+  // ---------------------------------------------------------------------------
+  // ROWS ARE PLACES (Eman, 30 Nov: "one randomly copies, or gets removed, or bugs extremely"). On the PLAYGROUND grid
+  // every row is a place: nothing but the pattern you move may ever change row. Before this, where a lane showed
+  // was worked out from a chain of "empty rows above me" counts (t.gap) that each command patched by hand, plus a
+  // list the page kept in its head of rows that had shown once. Deleting a lane's last sound, moving a pattern off
+  // a row it was only visiting, or reloading the page pulled every row under it up (so sounds landed on top of each
+  // other and looked gone), and each move onto an empty row left a hidden spare lane behind.
+  // Now: rowLayout() says which row every lane is on, from the song alone (ui/kt2.js draws by the same rule), and
+  // each command below puts every OTHER lane back on the exact row it was on. A drop names its row outright
+  // ({ at }: rows counted from the top, sent by KT2.ghostSpot). KT2_ROW_PIN_OFF = the old way.
+  const rowHosts = () => {
+    const ids = new Set(S.tracks.map((t) => t.id)), h = new Set();
+    for (const t of S.tracks) for (const c of t.clips) if (c.row && c.row !== t.id && ids.has(c.row)) h.add(c.row);
+    return h;
+  };
+  const rowShown = (t, hosts, ids) => {
+    if (t.kind === "beat" || t.kind === "master" || t.layerOf) return false;
+    if (hosts.has(t.id)) return true;                                        // another lane's pattern sits on its row
+    if (t.kind === "take" && (t.onPlayground === false || !t.clips.length)) return false;   // an unused sound lane has no row
+    return !t.clips.length || t.clips.some((c) => !c.row || c.row === t.id || !ids.has(c.row));   // all its patterns visit other rows: no row
+  };
+  const rowLayout = () => {
+    const hosts = rowHosts(), ids = new Set(S.tracks.map((t) => t.id)), map = new Map();
+    let i = 0;
+    for (const t of S.tracks) { if (!rowShown(t, hosts, ids)) continue; i += Math.max(0, Math.floor(+t.gap || 0)); map.set(t.id, i++); }
+    return { map, end: i };
+  };
+  // puts each lane on the row `want` names (a lane it doesn't name keeps its own empty rows); true when something moved
+  const rowApply = (want) => {
+    const hosts = rowHosts(), ids = new Set(S.tracks.map((t) => t.id));
+    let i = 0, n = 0;
+    for (const t of S.tracks) {
+      if (!rowShown(t, hosts, ids)) { if (t.gap && want.has(t.id)) { delete t.gap; n++; } continue; }
+      const g0 = Math.max(0, Math.floor(+t.gap || 0)), g = Math.max(0, (want.has(t.id) ? want.get(t.id) : i + g0) - i);
+      if (g !== g0 || (t.gap || 0) !== g) { if (g) t.gap = g; else delete t.gap; n++; }
+      i += g + 1;
+    }
+    return n > 0;
+  };
+  // lane `t` goes on row `target`; every other lane stays on the row `before` has it on
+  const rowPut = (t, target, before) => {
+    const want = new Map(before); want.delete(t.id);
+    S.tracks.splice(S.tracks.indexOf(t), 1);
+    const hosts = rowHosts(), ids = new Set(S.tracks.map((x) => x.id));
+    const nx = S.tracks.findIndex((x) => rowShown(x, hosts, ids) && want.has(x.id) && want.get(x.id) >= target);
+    if (nx < 0) S.tracks.push(t); else S.tracks.splice(nx, 0, t);
+    want.set(t.id, Math.max(0, target));
+    rowApply(want);
+  };
+  const rowTarget = (L, gap, before, at) => {
+    if (at != null && isFinite(+at)) return Math.max(0, Math.floor(+at));
+    const b = before ? S.tracks.find((x) => x.id === before) : null, g = Math.max(0, Math.floor(+gap || 0));
+    return b && L.map.has(b.id) ? L.map.get(b.id) - (b.gap || 0) + Math.min(g, Math.max(0, (b.gap || 0) - 1)) : L.end + g;
+  };
+  // GRID-10 (Eman 30 Nov): when a sound's last clip is deleted its hidden, empty lane goes with it, in the same undo
+  // step (one Cmd+Z brings back clip and lane with effects and colour). Nothing visible moves: a clipless sound lane has
+  // no row. KT2_EMPTY_LANE_OLD = the empty lane stays.
+  {
+    const origDel = handlers.deleteClip;
+    if (origDel) handlers.deleteClip = (args) => {
+      if (window.KT2_EMPTY_LANE_OLD || window.KT2_ROW_PIN_OFF) return origDel(args);
+      const ids = (args && (args.clipIds || [args.clipId])) || [];
+      const had = new Set(S.tracks.filter((t) => t.clips.some((c) => ids.includes(c.id))).map((t) => t.id));
+      const r = origDel(args);
+      const sweep = (x) => {
+        if (x && x.error) return x;
+        const hosts = rowHosts();
+        const gone = S.tracks.filter((t) => had.has(t.id) && t.kind === "take" && !t.clips.length && !hosts.has(t.id) && !S.tracks.some((o) => o.layerOf === t.id));
+        if (gone.length) {   // not handlers.deleteTrack: that one adds its own undo step and answers later
+          const gid = new Set(gone.map((t) => t.id));
+          S.tracks = S.tracks.filter((t) => !gid.has(t.id));
+          const plugs = [...S.master.plugins, ...(S.returns || []).flatMap((r) => r.plugins || []), ...S.tracks.flatMap((t) => [...(t.plugins || []), ...t.clips.flatMap((c) => c.plugins || [])])];
+          for (const p of plugs) {
+            if (gid.has(p.sidechain)) p.sidechain = "";
+            if (p.side && Array.isArray(p.side.src) && p.side.src.some((q) => q && gid.has(q.t))) p.side = { ...p.side, src: p.side.src.filter((q) => q && !gid.has(q.t)) };
+          }
+          changed();
+        }
+        return x;
+      };
+      return r && typeof r.then === "function" ? r.then(sweep) : sweep(r);
+    };
+  }
+  window.purpPlaygroundRows = () => { const L = rowLayout(); return { rows: [...L.map], end: L.end }; };   // tests
+  for (const name of ["deleteClip", "setClipRow", "moveClips", "moveClip", "duplicateClips", "deleteTrack", "splitClip", "consolidateClips"]) {
+    const orig = handlers[name];
+    if (!orig) continue;
+    handlers[name] = (args) => {
+      if (window.KT2_ROW_PIN_OFF) return orig(args);
+      const before = rowLayout().map;
+      const after = (r) => { if (!(r && r.error) && rowApply(before)) changed(); return r; };
+      const r = orig(args);
+      return r && typeof r.then === "function" ? r.then(after) : after(r);
+    };
+  }
+  {
+    const origGap = handlers.setLaneGap;
+    if (origGap) handlers.setLaneGap = (args) => {
+      const t = args && S.tracks.find((x) => x.id === args.trackId);
+      if (window.KT2_ROW_PIN_OFF || !t || t.kind === "beat") return origGap(args);
+      const before = rowLayout();
+      // the row is counted without the lane itself (a sound just dropped in sits under the last row until this puts it in place)
+      const own = before.map.get(t.id), others = new Map([...before.map].filter(([k]) => k !== t.id));
+      const end = Math.max(0, ...[...others.values()].map((v) => v + 1));
+      const L = { map: others, end: own != null && own < end ? before.end : end };
+      // A sound dropped on an empty row can take a moment to load. If something else was put on that row in the meantime,
+      // the sound used to be squeezed in there and every row under it slid down one. Now it lands ON that row as a
+      // guest (its own sound, colour and effects stay) and no other row moves. KT2_GAP_INSERT_OLD = the squeeze.
+      if (!window.KT2_GAP_INSERT_OLD && args.at != null && isFinite(+args.at) && t.kind === "take" && t.clips.length && !rowHosts().has(t.id)) {
+        const at = Math.max(0, Math.floor(+args.at)), occ = [...others].find(([, v]) => v === at);
+        if (occ) { for (const c of t.clips) c.row = occ[0]; delete t.gap; rowApply(others); changed(); return { ok: true, onRow: occ[0] }; }
+      }
+      rowPut(t, rowTarget(L, args.gap, args.before === t.id ? null : args.before, args.at), before.map);
+      changed(); return { ok: true };
+    };
+    const origNew = handlers.moveClipToNewLane;
+    if (origNew) handlers.moveClipToNewLane = (args) => {
+      if (window.KT2_ROW_PIN_OFF || !args || args.inside) return origNew(args);
+      const t = S.tracks.find((x) => x.clips.some((c) => c.id === args.clipId)), c = t && t.clips.find((x) => x.id === args.clipId);
+      if (!c || t.kind === "beat") return origNew(args);
+      const before = rowLayout(), target = rowTarget(before, args.gap, args.before, args.at);
+      // The lane's only pattern: the lane itself goes to the new row, with its sound, effects, stacked synths and
+      // automation, exactly as they are. (It used to make a copy of the lane called "... 2" and leave the old one
+      // behind, empty and hidden, on every single move.) KT2_MOVE_LANE_OLD = the copy.
+      let lane = null;
+      if (!window.KT2_MOVE_LANE_OLD && t.clips.length === 1 && !rowHosts().has(t.id) && !c.cmp) {
+        const from = c.start;
+        if (args.start != null) c.start = Math.max(0, args.start);
+        delete c.row;
+        if (!window.KT2_AL_NO_CARRY && window.KillToyAuto && c.start !== from) window.KillToyAuto.carry(t, [{ from, to: c.start, len: c.length }]);
+        lane = t;
+        softRestart(args.drag);
+      } else {
+        const r = origNew(args);
+        if (!r || r.error || !r.trackId) return r;
+        lane = S.tracks.find((x) => x.id === r.trackId);
+        if (!lane) return r;
+      }
+      rowPut(lane, target, before.map);
+      changed();
+      return { ok: true, trackId: lane.id };
+    };
+  }
   let noopPopped = null;
   const undoSig = (snap) => JSON.stringify(snap, (k, v) => (k === "drops" || k === "sample" ? undefined : v));
   for (const name of ["applyChain", "addPlugin", "removePlugin", "movePlugin", "clearEffects", "splitClip", "deleteClip", "moveClip",
@@ -5716,9 +5923,11 @@ window.purpPlayground = function ({ S, handlers, emit, changed, make, id, bar, f
         return orig(args);
       }
       noopPopped = null;
-      const mine = snapshot();
+      const mine = snapshot(); const loop0 = S.loopStart + "-" + S.loopEnd;
       undoStack.push(mine); if (undoStack.length > 50) undoStack.shift(); redoStack.length = 0;
       const r = orig(args);
+      // a command that itself moves the loop (drop a section, insert time...) takes it back with Cmd+Z. KT2_UNDO_TIMELOOP_OLD = as before.
+      if (!(r && typeof r.then === "function") && !(r && r.error) && loop0 !== S.loopStart + "-" + S.loopEnd) mine.loopMoved = true;
       if (r && r.error && typeof r.then !== "function" && !window.KT2_UNDO_ERRPOP_OFF && undoStack[undoStack.length - 1] === mine) undoStack.pop();
       // Same for an edit that changes nothing (a lane dropped back where it was, the same key picked again):
       // no Cmd+Z step for it. Only for the commands below, which never touch sample data. KT2_UNDO_NOOP_OFF = old.
@@ -5729,12 +5938,47 @@ window.purpPlayground = function ({ S, handlers, emit, changed, make, id, bar, f
     };
     handlers[name].undoable = true;
   }
+  // Overnight 30 Nov (fuzz): taking an effect off (removePlugin, clearEffects, applyChain) left its automation line behind,
+  // invisible clutter that kept growing. The lines of effects that are gone go with them, in the same Cmd+Z step.
+  // KT2_ORPHAN_AUTO_OLD = as before.
+  for (const name of ["removePlugin", "clearEffects", "applyChain", "deleteClip", "deleteTrack"]) {
+    const orig = handlers[name];
+    if (!orig || window.KT2_ORPHAN_AUTO_OLD) continue;
+    const und = orig.undoable;
+    handlers[name] = (args) => {
+      const r = orig(args);
+      if (r && typeof r.then === "function") return r.then((x) => { sweepFxAuto(); return x; });
+      if (!(r && r.error)) sweepFxAuto();
+      return r;
+    };
+    handlers[name].undoable = und;
+  }
+  window.KT2_sweepFxAuto = () => sweepFxAuto();
+  function sweepFxAuto() {
+    try {
+      const ids = new Set(), seen = new Set();
+      const walk = (o, d) => { if (!o || typeof o !== "object" || d > 8 || seen.has(o)) return; seen.add(o);
+        if (Array.isArray(o.plugins)) for (const q of o.plugins) if (q) { if (q.id != null) ids.add(q.id); if (q.autoOf != null) ids.add(q.autoOf); }
+        for (const k of Object.keys(o)) { if (k === "automation" || k === "drops" || k === "sample") continue; const v = o[k]; if (v && typeof v === "object") walk(v, d + 1); } };
+      walk(S.tracks, 0); walk(S.master, 0); walk(S.returns, 0);
+      let dropped = 0;
+      const clean = (h) => { if (!h || !Array.isArray(h.automation)) return; const n = h.automation.length; h.automation = h.automation.filter((l) => !(l && l.target && l.target.type === "fx" && !ids.has(l.target.pluginId))); dropped += n - h.automation.length; };
+      for (const t of S.tracks || []) clean(t);
+      clean(S.master);
+      if (dropped) changed();
+    } catch (e) { /* leave the lines */ }
+  }
   // TEMPO lane: inserting or deleting time moves the tempo points after it too
   for (const name of ["insertTime", "deleteTime"]) {
     const orig = handlers[name];
     if (!orig || window.KT2_TEMPO_OFF) continue;
     handlers[name] = (args) => {
+      const L0 = S.loopStart + "-" + S.loopEnd;
       const r = orig(args), spb = 60 / S.bpm, at = (+(args && args.at) || 0) / spb, n = (+(args && args.seconds) || 0) / spb;
+      // Overnight 30 Nov (arrange fuzz): Insert/Delete time moves the loop; Cmd+Z brought the clips back but left the loop moved.
+      // This step's snapshot says the loop is part of it (restore). KT2_UNDO_TIMELOOP_OLD = as before.
+      const top = undoStack[undoStack.length - 1];
+      if (top && top.loop && !(r && r.error) && L0 !== S.loopStart + "-" + S.loopEnd) top.loopMoved = true;
       if (Array.isArray(S.tempo) && S.tempo.length && n > 0 && !(r && r.error)) {
         if (name === "insertTime") S.tempo = S.tempo.map((q) => (q.beat >= at - 1e-6 ? { ...q, beat: q.beat + n } : q));
         else S.tempo = S.tempo.filter((q) => q.beat < at - 1e-6 || q.beat >= at + n - 1e-6).map((q) => (q.beat >= at + n - 1e-6 ? { ...q, beat: q.beat - n } : q)).filter((q) => q.beat > 0);
@@ -5746,8 +5990,13 @@ window.purpPlayground = function ({ S, handlers, emit, changed, make, id, bar, f
   }
   const restore = (from, to) => {
     if (!from.length) return { ok: false };
-    to.push(snapshot());
+    const cur = snapshot(); if (from[from.length - 1] && from[from.length - 1].loopMoved) cur.loopMoved = true;   // redo of an insert/delete of time takes the loop along too
+    to.push(cur);
     const snap = from.pop();
+    // Overnight test 30 Nov: Cmd+Z after a tempo change brought the old tempo and clips back but left the loop where the
+    // new tempo had moved it (loop 4-12 s at 120 BPM became 3.2-9.6 s and stayed). The loop goes back with the tempo, only when
+    // the tempo comes back (a loop you moved yourself is not an undo step). KT2_UNDO_LOOP_OFF = as before.
+    if (!window.KT2_UNDO_LOOP_OFF && snap.loop && (snap.bpm !== S.bpm || (snap.loopMoved && !window.KT2_UNDO_TIMELOOP_OLD)) && isFinite(snap.loop[0]) && isFinite(snap.loop[1])) { S.loopStart = snap.loop[0]; S.loopEnd = snap.loop[1]; }
     S.tracks = snap.tracks; S.sections = snap.sections; S.cues = snap.cues || {}; S.bpm = snap.bpm; S.comments = snap.comments || []; S.tempo = snap.tempo || []; if (snap.tempoMode) S.tempoMode = snap.tempoMode; if (snap.key) S.key = snap.key; S.master = snap.master || freshMaster(); S.returns = snap.returns || returnsOf(S.bpm);
     S.tracks.forEach((t) => tmAutoRefresh(t.id)); // TOY MACHINE automation may have come or gone
     // TOY MACHINE: the playing synths take the restored sound (drop zone sounds come back from
@@ -5796,6 +6045,141 @@ window.purpPlayground = function ({ S, handlers, emit, changed, make, id, bar, f
   };
   handlers.questSnapsClear = () => { questSnaps.clear(); return { ok: true }; };
   handlers.redo = () => { kdUndoAt.t = -1e9; tmUndoAt = -1e9; tmUndoStep = null; tmRestoreAt = performance.now(); return restore(redoStack, undoStack); };
+
+  // ---------------------------------------------------------------------------
+  // GRID DROP (Eman 30 Nov: "nothing should ever duplicate when just moving, or move somewhere else, or rows
+  // changing"). Until now a drop on the grid was a CHAIN of commands sent by the page one after another (copy, then
+  // place; first row, then a new lane, then the rest), each drawn on its own and glued into one Cmd+Z step with
+  // "drag: true" = "join whatever the last undo step was". A hiccup anywhere in the chain left the song half-moved.
+  // gridDrop is ONE command: the page says where every dragged pattern goes ({ clipId, start, row } for a row that has
+  // a lane, { clipId, start, spot } for an empty grid row, copy: true for Alt-drag), and here it is
+  //   1. done in one go with the news held back, so nothing half-done is ever drawn,
+  //   2. CHECKED against the grid rules: no pattern appears or vanishes that shouldn't, every other pattern keeps its
+  //      row, time and length, every dragged pattern is on the row and time asked for,
+  //   3. taken back completely if a rule is broken (the song stays exactly as it was, and the black box logs why),
+  //   4. one Cmd+Z step, pushed here, by itself.
+  // KT2_GRID_VERIFY_OFF = no check (and so no taking back). The page uses it unless KT2_GRID_DRAG_OLD is set.
+  const gridFacts = () => {
+    const L = rowLayout(), ids = new Set(S.tracks.map((t) => t.id)), m = new Map();
+    for (const t of S.tracks) for (const c of t.clips) {
+      const host = c.row && c.row !== t.id && ids.has(c.row) ? c.row : t.id;
+      m.set(c.id, { track: t.id, start: c.start, length: c.length, row: L.map.has(host) ? L.map.get(host) : -1, def: c.cmp ? c.cmp.def : null, name: c.name });
+    }
+    return { clips: m, rows: L.map };
+  };
+  window.purpGridFacts = () => { const f = gridFacts(); return { clips: [...f.clips], rows: [...f.rows] }; };   // tests
+  let gridLast = null;
+  window.purpGridLast = () => gridLast;   // tests + the debug recorder: what the last drop asked for and what came of it
+  handlers.gridDrop = async (args) => {
+    const moves = ((args && args.moves) || []).filter((m) => m && m.clipId != null), copy = !!(args && args.copy), inside = !!(args && args.inside);
+    const find = (cid) => { for (const t of S.tracks) { const c = t.clips.find((x) => x.id === cid); if (c) return { c, t }; } return null; };
+    if (!moves.length) return { error: "Nothing to move." };
+    if (new Set(moves.map((m) => m.clipId)).size !== moves.length) return { error: "That move named a pattern twice. Nothing was changed." };
+    for (const m of moves) {
+      const hit = find(m.clipId);
+      if (!hit) return { error: "That pattern isn't there any more. Nothing was changed." };
+      if (hit.t.kind === "beat") return { error: "The beat stays on its own row." };
+      if (!isFinite(+m.start)) return { error: "That move had no time. Nothing was changed." };
+      if (!m.spot && m.row != null && !S.tracks.some((t) => t.id === m.row && t.kind !== "beat")) return { error: "That row isn't there any more. Nothing was changed." };
+    }
+    const snap0 = snapshot(), pre = gridFacts(), H = (name, a) => handlers[name](a);
+    noopPopped = null;
+    let out = { ok: true }, bad = [], made = [];
+    changed.hold();
+    try {
+      // the patterns that will be placed: the dragged ones, or (Alt) one fresh copy of each
+      let ms = moves.map((m) => ({ ...m, start: Math.max(0, +m.start) }));
+      if (copy) {
+        const r = await H("duplicateClips", { clipIds: moves.map((m) => m.clipId), drag: true });
+        if (!r || r.error || !r.clipIds) throw new Error((r && r.error) || "the copy was not made");
+        made = r.clipIds.slice();
+        // a copy is matched to its OWN original: same lane, and either the same compound slot in a new copy of the
+        // compound, or the same length starting where the original ends (duplicateClips answers in lane order)
+        const left = moves.map((m) => ({ m, ...find(m.clipId) })), placed = [];
+        for (const cid of made) {
+          const k = find(cid); if (!k) continue;
+          const j = left.findIndex((o) => o.t.id === k.t.id && (o.c.cmp && k.c.cmp ? o.c.cmp.def === k.c.cmp.def && o.c.cmp.idx === k.c.cmp.idx && o.c.cmp.inst !== k.c.cmp.inst : Math.abs(o.c.length - k.c.length) < 1e-6 && Math.abs(o.c.start + o.c.length - k.c.start) < 1e-6));
+          if (j < 0) throw new Error("a copy could not be matched to its original");
+          const o = left.splice(j, 1)[0];
+          placed.push({ ...o.m, start: Math.max(0, +o.m.start), clipId: cid, from: o.m.clipId });
+        }
+        if (placed.length !== moves.length) throw new Error("made " + placed.length + " copies for " + moves.length + " patterns");
+        ms = placed;
+      }
+      const apply = async () => {
+        const plain = ms.filter((m) => !m.spot), ghost = ms.filter((m) => m.spot);
+        if (plain.length) {
+          const r = await H("setClipRow", { moves: plain.map((m) => ({ clipId: m.clipId, start: m.start, row: m.row })), drag: true, ...(inside ? { inside: true } : {}) });
+          if (r && r.error) throw new Error(r.error);
+        }
+        // each empty row (top to bottom) gets a lane from its first pattern, the others landing there show on it
+        const byRow = new Map();
+        for (const m of ghost) { const k = m.spot.at != null ? "at:" + m.spot.at : "gap:" + (m.spot.before || "") + ":" + (m.spot.gap || 0); if (!byRow.has(k)) byRow.set(k, []); byRow.get(k).push(m); }
+        const order = [...byRow.values()].sort((a, b) => (a[0].spot.at != null && b[0].spot.at != null ? a[0].spot.at - b[0].spot.at : 0));
+        const used = new Map();
+        for (const list of order) {
+          const [m0, ...rest] = list, spot = m0.spot, key = spot.before || "", gi = +spot.gap || 0, sh = used.get(key) || 0;
+          used.set(key, gi + 1);
+          const r = await H("moveClipToNewLane", { clipId: m0.clipId, start: m0.start, ...(m0.color ? { color: m0.color } : {}), ...spot, gap: Math.max(0, gi - sh), drag: true });
+          if (!r || r.error || !r.trackId) throw new Error((r && r.error) || "the new row was not made");
+          m0.lane = r.trackId;
+          if (rest.length) {
+            const r2 = await H("setClipRow", { moves: rest.map((m) => ({ clipId: m.clipId, start: m.start, row: r.trackId })), drag: true, ...(inside ? { inside: true } : {}) });
+            if (r2 && r2.error) throw new Error(r2.error);
+            rest.forEach((m) => (m.lane = r.trackId));
+          }
+        }
+        return ghost.length;
+      };
+      const ids = ms.map((m) => m.clipId);
+      if (ms.some((m) => m.spot) && window.KT2CmpWhole) await window.KT2CmpWhole(ids, apply); else await apply();
+
+      // ---- the grid rules
+      if (!window.KT2_GRID_VERIFY_OFF) {
+        const post = gridFacts(), mine = new Set(ids), fresh = new Set(made);
+        const defs = new Set(moves.map((m) => pre.clips.get(m.clipId)).filter((x) => x && x.def).map((x) => x.def));
+        for (const [cid, a] of pre.clips) {
+          const b = post.clips.get(cid);
+          if (!b) { bad.push(a.name + " vanished"); continue; }
+          if (mine.has(cid) && !copy) continue;
+          if (inside || (a.def && defs.has(a.def))) continue;   // copies of the same compound follow each other by design
+          if (b.track !== a.track) bad.push(a.name + " changed lane");
+          if (Math.abs(b.start - a.start) > 1e-6) bad.push(a.name + " moved in time " + a.start.toFixed(3) + " > " + b.start.toFixed(3));
+          if (Math.abs(b.length - a.length) > 1e-6) bad.push(a.name + " changed length");
+          if (b.row !== a.row) bad.push(a.name + " jumped from row " + a.row + " to row " + b.row);
+        }
+        for (const [cid, b] of post.clips) if (!pre.clips.has(cid) && !fresh.has(cid)) bad.push(b.name + " appeared from nowhere");
+        if (copy && made.length !== moves.length) bad.push(made.length + " copies for " + moves.length + " patterns");
+        if (!copy && post.clips.size !== pre.clips.size) bad.push("the song had " + pre.clips.size + " patterns, now " + post.clips.size);
+        for (const m of ms) {
+          const b = post.clips.get(m.clipId), a = pre.clips.get(m.from || m.clipId);
+          if (!b) { bad.push("a dragged pattern is gone"); continue; }
+          const loose = inside || (a && a.def);
+          if (!loose && Math.abs(b.start - m.start) > 1e-6) bad.push(b.name + " landed at " + b.start.toFixed(3) + " s, asked for " + m.start.toFixed(3) + " s");
+          if (a && Math.abs(b.length - a.length) > 1e-6) bad.push(b.name + " changed length while moving");
+          const want = m.spot ? (m.spot.at != null && !inside ? Math.max(0, Math.floor(+m.spot.at)) : null) : pre.rows.has(m.row) ? pre.rows.get(m.row) : null;
+          if (want != null && b.row !== want) bad.push(b.name + " landed on row " + b.row + ", asked for row " + want);
+        }
+      }
+      if (bad.length) throw new Error("grid rules: " + [...new Set(bad)].slice(0, 6).join("; "));
+      out = { ok: true, clipIds: ids, ...(copy ? { copies: made } : {}) };
+      gridLast = { ok: true, copy, moves: ms.map((m) => ({ clipId: m.clipId, start: m.start, row: m.row || null, at: m.spot && m.spot.at != null ? m.spot.at : null })) };
+      let same = false;
+      try { same = undoSig(snapshot()) === undoSig(snap0); } catch (e) { /* keep the step */ }
+      if (!same) { undoStack.push(snap0); if (undoStack.length > 50) undoStack.shift(); redoStack.length = 0; }
+    } catch (e) {
+      // anything wrong: the song goes back to exactly what it was before the drop
+      try { restore([snap0], []); } catch (e2) { console.error(e2); }
+      const why = String((e && e.message) || e);
+      gridLast = { ok: false, copy, why, bad, moves };
+      console.error("gridDrop taken back: " + why);
+      try { if (window.KT2Errors) KT2Errors.add("gridDrop", why, JSON.stringify(moves).slice(0, 400)); } catch (e2) { /* fine */ }
+      out = { error: "That move was stopped before it could change anything else. Nothing was changed.", refused: why };
+    } finally {
+      changed.release();
+    }
+    return out;
+  };
 
   // The readout for a knob that isn't playing right now. KILLTOY's own effects work it out
   // without starting an audio node.
@@ -5878,6 +6262,20 @@ window.purpPlayground = function ({ S, handlers, emit, changed, make, id, bar, f
       if (!isFinite(v)) return { error: "That knob value is not a number." };
       if (v < 0 || v > 1) args = Object.assign({}, args, { value: Math.min(1, Math.max(0, v)) });
     }
+    // Overnight test 30 Nov: Cmd+Z after turning an effect knob took away the step BEFORE it (often the whole effect),
+    // because a knob turn was no undo step. A series of turns on one knob (gap under 800 ms) is now one step, taken
+    // with the knob as it was. window.KT2_PARAM_UNDO_OFF = true: no step, as before.
+    if (!window.KT2_PARAM_UNDO_OFF && args && args.pluginId) {
+      const now = Date.now(), key = args.pluginId + ":" + args.paramId;
+      if (args.begin !== true && (!window.__paramUndo || window.__paramUndo.key !== key || now - window.__paramUndo.t > 800)) {   // (a drag's first value, begin: true, already has its step above)
+        const hit = [...S.master.plugins, ...(S.returns || []).flatMap((r) => r.plugins), ...S.tracks.flatMap((t) => [...(t.plugins || []), ...t.clips.flatMap((c) => c.plugins)])].find((x) => x.id === args.pluginId);
+        const prm0 = hit && hit.params && hit.params.find((x) => x.id === args.paramId);
+        if (prm0 && Math.abs((prm0.value == null ? NaN : prm0.value) - args.value) > 1e-9) {
+          undoStack.push(snapshot()); if (undoStack.length > 50) undoStack.shift(); redoStack.length = 0;
+        }
+      }
+      window.__paramUndo = { key, t: now };
+    }
     const r = origSetParam(args);
     const fx = fxNodes.get(args.pluginId);
     const p = [...S.master.plugins, ...(S.returns || []).flatMap((r) => r.plugins), ...S.tracks.flatMap((t) => [...(t.plugins || []), ...t.clips.flatMap((c) => c.plugins)])].find((x) => x.id === args.pluginId);
@@ -5887,6 +6285,36 @@ window.purpPlayground = function ({ S, handlers, emit, changed, make, id, bar, f
     if (prm && text) { prm.text = text; if (r && r.ok) r.text = text; changed(); }
     return r;
   };
+
+  // Overnight test 30 Nov: a fresh effect showed hard-coded readouts that didn't match where its knob really sat
+  // (Toy Comp RATIO said "4.0 : 1" while the knob played 2.2 : 1, Delay FEEDBACK "-12 dB" for -9 dB, Room FREQ
+  // "632 Hz" for 849 Hz); a reload or touching the knob made the number jump. A new effect now works its readouts
+  // out from its knob positions, like the knob does. window.KT2_FRESH_TEXT_OFF = true: the old typed-in numbers.
+  {
+    const hostPlugins = () => [...S.master.plugins, ...(S.returns || []).flatMap((r) => r.plugins), ...S.tracks.flatMap((t) => [...(t.plugins || []), ...t.clips.flatMap((c) => c.plugins)])];
+    const freshText = (name) => {
+      const orig = handlers[name];
+      if (!orig) return;
+      handlers[name] = (args) => {
+        if (window.KT2_FRESH_TEXT_OFF) return orig(args);
+        const had = new Set(hostPlugins());
+        const done = (r) => {
+          let fixed = false;
+          for (const p of hostPlugins()) {
+            if (had.has(p) || p.instrument || !p.params) continue;
+            for (const q of p.params) {
+              try { const t = knobText(p, q.id, q.value); if (typeof t === "string" && t && t !== q.text) { q.text = t; fixed = true; } } catch (e) { /* keeps its typed-in readout */ }
+            }
+          }
+          if (fixed) changed();
+          return r;
+        };
+        const r = orig(args);
+        return r && typeof r.then === "function" ? r.then(done) : done(r);
+      };
+    };
+    freshText("addPlugin"); freshText("applyChain");
+  }
 
   // ---------------------------------------------------------------------------
   // The AI tools, done for real on the test audio (simpler maths than the app, same idea),
@@ -6529,7 +6957,11 @@ window.purpPlayground = function ({ S, handlers, emit, changed, make, id, bar, f
     if (warp && mode === "auto") mode = autoMode(raw);
     if (mode === "hit") warp = false;   // a one-shot keeps its own sound: only where it starts follows the tempo
     // the same sound at the same tempo / key / mode renders once (linked copies, ten kicks on one lane)
-    const rk = fitCache && [o.src, warp ? rate.toFixed(5) : 1, semis, warp ? mode : "-"].join("|"), hitK = rk && fitCache.get(rk);
+    // Overnight 30 Nov (sample fuzz): fitCache is shared and goes back to null when ANOTHER tempo/key change finishes; this clip
+    // was still rendering and then called fitCache.set on null ("Cannot read properties of null (reading 'set')"). It keeps its own
+    // reference to the cache it started with. KT2_FITCACHE_OLD = as before.
+    const fcache = fitCache;
+    const rk = fcache && [o.src, warp ? rate.toFixed(5) : 1, semis, warp ? mode : "-"].join("|"), hitK = rk && fcache.get(rk);
     if (hitK && buffers[hitK]) buf = buffers[hitK];
     else if (await proReady() && !window.KT2_WARP_OLD && (mode === "full" || mode === "solo" || !warp)) {
       // one clean pass for tempo and key together (Solo keeps a voice's character when the key moves)
@@ -6546,7 +6978,7 @@ window.purpPlayground = function ({ S, handlers, emit, changed, make, id, bar, f
     const cur = ed && edBuf ? edBuf : buffers[c.src], curOff = ed && edBuf ? ed.orig.offset || 0 : c.offset || 0, curLen = ed && edBuf ? ed.orig.length : c.length;
     const frac = cur ? Math.min(1, curLen / Math.max(0.01, cur.duration - curOff)) : 1;
     c.src = buf === raw ? o.src : hitK && buffers[hitK] === buf ? hitK : keep(buf);
-    if (rk && c.src !== o.src) fitCache.set(rk, c.src);
+    if (rk && c.src !== o.src) (window.KT2_FITCACHE_OLD ? fitCache : fcache).set(rk, c.src);
     c.takes = 0; c.take = 0; c.takeSrc = null; c.comp = null;
     if (cur && !ed && !window.KT2_FIT_OFFSET_OLD) {
       // a clip trimmed at its start keeps playing the same part of the sound: its trim and length move with the tempo
@@ -8299,9 +8731,11 @@ window.purpPlayground = function ({ S, handlers, emit, changed, make, id, bar, f
     handlers[name] = (args) => {
       // A knob or picture drag is one undo step: only its first value ({ begin: true }) counts.
       if (name === "setParam" && !(args && args.begin)) return orig(args);
-      const mine = snapshot();
+      const mine = snapshot(); const loop0 = S.loopStart + "-" + S.loopEnd;
       undoStack.push(mine); if (undoStack.length > 50) undoStack.shift(); redoStack.length = 0;
       const r = orig(args);
+      // a command that itself moves the loop (drop a section, insert time...) takes it back with Cmd+Z. KT2_UNDO_TIMELOOP_OLD = as before.
+      if (!(r && typeof r.then === "function") && !(r && r.error) && loop0 !== S.loopStart + "-" + S.loopEnd) mine.loopMoved = true;
       // (deep debug 16 Nov, as above: no Cmd+Z step for an edit that failed or, for these few, changed nothing)
       if (r && typeof r.then === "function") {
         // setBpm answers later (it re-stretches loops): the same tempo typed again leaves no Cmd+Z step either

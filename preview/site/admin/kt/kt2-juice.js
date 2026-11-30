@@ -628,6 +628,11 @@ window.KT2Juice = (function () {
       else if (pending && Date.now() - pending.t < 2000) pending = { ids, t: Date.now() };
       else after(() => land(ids));
     }
+    // the one-command grid drop (app.js gridDragStart): the same landing feel as the old chain of commands
+    if (cmd === "gridDrop" && res && res.ok) {
+      if (args.copy && res.copies && res.copies.length) { const ids = res.copies; setTimeout(() => after(() => pop(ids)), 60); }
+      else if (res.clipIds && res.clipIds.length) { const ids = res.clipIds; after(() => land(ids)); }
+    }
     if (cmd === "duplicateClips") {
       const ids = (res.clipIds || res.ids || []).concat(res.clipId ? [res.clipId] : []);
       if (ids.length) {

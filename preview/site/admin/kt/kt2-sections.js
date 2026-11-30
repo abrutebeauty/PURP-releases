@@ -53,8 +53,16 @@ window.KillToySections = (function () {
       }
       c.length = at;
       t.clips.splice(t.clips.indexOf(c) + 1, 0, r);
+      // Overnight 30 Nov (arrange fuzz): a part cut here (move, slide, drop, insert) gave the right half a new id but the lines
+      // that follow its pattern (lane.clips) never heard of it, so the half lost its line and the line kept a stale id. Same as
+      // a normal cut (autoLinkClip in app.js). KT2_SECTION_CUT_AUTO_OLD = as before.
+      if (!window.KT2_SECTION_CUT_AUTO_OLD && !window.KT2_AL_LINK_OFF) for (const h of [t, ...S.tracks.filter((x) => x.layerOf === t.id)]) {
+        for (const l of h.automation || []) if (l.clips && l.clips.includes(c.id) && !l.clips.includes(r.id)) l.clips.push(r.id);
+        if (h.autoFold && h.autoFold.includes(c.id) && !h.autoFold.includes(r.id)) h.autoFold.push(r.id);
+      }
       return r;
     }
+    const unlinkIds = (ids) => { if (window.KT2_SECTION_CUT_AUTO_OLD || window.KT2_AL_LINK_OFF || !ids.length) return; for (const h of S.tracks) { if (!h.automation) continue; h.automation = h.automation.filter((l) => { if (!l.clips || !l.clips.some((x) => ids.includes(x))) return true; l.clips = l.clips.filter((x) => !ids.includes(x)); return l.clips.length > 0; }); if (h.autoFold) h.autoFold = h.autoFold.filter((x) => !ids.includes(x)); } };
     const cutAll = (time) => { for (const t of S.tracks) for (const c of [...t.clips]) cut(t, c, time); };
     const autoLanes = () => [...S.tracks.flatMap((t) => t.automation || []), ...((S.master && S.master.automation) || [])];
     // Every clip, automation point and the loop inside [a, b) moves by d.
@@ -136,6 +144,7 @@ window.KillToySections = (function () {
           if (!t.clips.some((c) => c.__d != null)) continue;
           for (const c of [...t.clips]) if (c.__d == null) { cut(t, c, a); }
           for (const c of [...t.clips]) if (c.__d == null) { cut(t, c, b); }
+          unlinkIds(t.clips.filter((c) => !(c.__d != null || !(c.start >= a - EPS && c.start < b - EPS))).map((c) => c.id));
           t.clips = t.clips.filter((c) => c.__d != null || !(c.start >= a - EPS && c.start < b - EPS));
           for (const lane of t.automation || []) {
             if (!(lane.points || []).some((p) => p.__d != null)) continue;
