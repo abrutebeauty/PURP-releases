@@ -1,0 +1,183 @@
+{
+ "files": [
+  {
+   "id": "A_plain/plain_sine_C2",
+   "category": "A_plain",
+   "file": "A_plain/plain_sine_C2.wav",
+   "patch_fxp": "patches/A_plain/plain_sine.fxp",
+   "description": "1 osc, sine, 1 voice, no filter/fx",
+   "note": "C2",
+   "midi": 36,
+   "freq_hz": 65.406,
+   "params": {
+    "a_wtpos_raw": 0.0
+   },
+   "peak_db": -180.0,
+   "rms_db": -180.0,
+   "seconds": 3.0
+  },
+  {
+   "id": "A_plain/plain_sine_C3",
+   "category": "A_plain",
+   "file": "A_plain/plain_sine_C3.wav",
+   "patch_fxp": "patches/A_plain/plain_sine.fxp",
+   "description": "1 osc, sine, 1 voice, no filter/fx",
+   "note": "C3",
+   "midi": 48,
+   "freq_hz": 130.813,
+   "params": {
+    "a_wtpos_raw": 0.0
+   },
+   "peak_db": -180.0,
+   "rms_db": -180.0,
+   "seconds": 3.0
+  },
+  {
+   "id": "A_plain/plain_sine_C4",
+   "category": "A_plain",
+   "file": "A_plain/plain_sine_C4.wav",
+   "patch_fxp": "patches/A_plain/plain_sine.fxp",
+   "description": "1 osc, sine, 1 voice, no filter/fx",
+   "note": "C4",
+   "midi": 60,
+   "freq_hz": 261.626,
+   "params": {
+    "a_wtpos_raw": 0.0
+   },
+   "peak_db": -180.0,
+   "rms_db": -180.0,
+   "seconds": 3.0
+  },
+  {
+   "id": "A_plain/plain_saw_C2",
+   "category": "A_plain",
+   "file": "A_plain/plain_saw_C2.wav",
+   "patch_fxp": "patches/A_plain/plain_saw.fxp",
+   "description": "1 osc, saw, 1 voice, no filter/fx",
+   "note": "C2",
+   "midi": 36,
+   "freq_hz": 65.406,
+   "params": {
+    "a_wtpos_raw": 0.1667
+   },
+   "peak_db": -180.0,
+   "rms_db": -180.0,
+   "seconds": 3.0
+  },
+  {
+   "id": "A_plain/plain_saw_C3",
+   "category": "A_plain",
+   "file": "A_plain/plain_saw_C3.wav",
+   "patch_fxp": "patches/A_plain/plain_saw.fxp",
+   "description": "1 osc, saw, 1 voice, no filter/fx",
+   "note": "C3",
+   "midi": 48,
+   "freq_hz": 130.813,
+   "params": {
+    "a_wtpos_raw": 0.1667
+   },
+   "peak_db": -180.0,
+   "rms_db": -180.0,
+   "seconds": 3.0
+  },
+  {
+   "id": "A_plain/plain_saw_C4",
+   "category": "A_plain",
+   "file": "A_plain/plain_saw_C4.wav",
+   "patch_fxp": "patches/A_plain/plain_saw.fxp",
+   "description": "1 osc, saw, 1 voice, no filter/fx",
+   "note": "C4",
+   "midi": 60,
+   "freq_hz": 261.626,
+   "params": {
+    "a_wtpos_raw": 0.1667
+   },
+   "peak_db": -180.0,
+   "rms_db": -180.0,
+   "seconds": 3.0
+  },
+  {
+   "id": "A_plain/plain_square_C2",
+   "category": "A_plain",
+   "file": "A_plain/plain_square_C2.wav",
+   "patch_fxp": "patches/A_plain/plain_square.fxp",
+   "description": "1 osc, square, 1 voice, no filter/fx",
+   "note": "C2",
+   "midi": 36,
+   "freq_hz": 65.406,
+   "params": {
+    "a_wtpos_raw": 0.5
+   },
+   "peak_db": -180.0,
+   "rms_db": -180.0,
+   "seconds": 3.0
+  },
+  {
+   "id": "A_plain/plain_square_C3",
+   "category": "A_plain",
+   "file": "A_plain/plain_square_C3.wav",
+   "patch_fxp": "patches/A_plain/plain_square.fxp",
+   "description": "1 osc, square, 1 voice, no filter/fx",
+   "note": "C3",
+   "midi": 48,
+   "freq_hz": 130.813,
+   "params": {
+    "a_wtpos_raw": 0.5
+   },
+   "peak_db": -180.0,
+   "rms_db": -180.0,
+   "seconds": 3.0
+  },
+  {
+   "id": "A_plain/plain_square_C4",
+   "category": "A_plain",
+   "file": "A_plain/plain_square_C4.wav",
+   "patch_fxp": "patches/A_plain/plain_square.fxp",
+   "description": "1 osc, square, 1 voice, no filter/fx",
+   "note": "C4",
+   "midi": 60,
+   "freq_hz": 261.626,
+   "params": {
+    "a_wtpos_raw": 0.5
+   },
+   "peak_db": -180.0,
+   "rms_db": -180.0,
+   "seconds": 3.0
+  }
+ ],
+ "about": "Serum 1 calibration renders for TOY MACHINE V3. Real Serum 1 (VST3, pedalboard), offline, silent.",
+ "sample_rate": 48000,
+ "bit_depth": 24,
+ "channels": 2,
+ "format": "WAV PCM_24",
+ "note_render": {
+  "velocity": 100,
+  "hold_s": 1.5,
+  "total_s": 3.0,
+  "notes": {
+   "C2": 36,
+   "C3": 48,
+   "C4": 60
+  },
+  "convention": "C4 = MIDI 60"
+ },
+ "synthetic_base_patch": {
+  "init": "Serum init state (tcbuild Builder base); osc A only (B/sub/noise off), table A = 'Analog/Basic Shapes.wav' (7 frames: 0 sine,1 saw,2 triangle,3 square,4-6 pulses; wtpos raw = frame/6)",
+  "unison": 1,
+  "rand_phase": 0,
+  "start_phase_raw": 0.0,
+  "filter": "off unless stated",
+  "dist": "off unless stated",
+  "amp_env": {
+   "attack_ms": "Serum default (~0.5)",
+   "decay": "default",
+   "sustain_db": 0.0,
+   "release_s": 0.4
+  },
+  "osc_a_vol": "Serum init (75% = -5.0 dB)",
+  "mastervol": "Serum init (70% = -9.3 dB)",
+  "fx": "none, no mod matrix"
+ },
+ "notes": "params = Serum host parameter names with natural values; raw = normalised 0..1 actually written.",
+ "generated": "2026-11-30 21:18:18"
+}
