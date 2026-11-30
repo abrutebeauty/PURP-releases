@@ -174,7 +174,15 @@
     toast(r && r.ok ? "Saved · live" : "Not saved"); try { localStorage.removeItem("ck-prod"); localStorage.removeItem("ck-draft"); } catch (e) {} if (typeof after === "function") after(!!(r && r.ok)); }, 350); }
   const ctx = (b) => { const p = P(b.dataset.pid), s = p && p.sounds[+b.dataset.i]; return s ? { p, s, k: kOf(s.file) } : null; };
   const rec = (b, make) => { const c = ctx(b); if (!c) return null; let o = (D.review[c.p.id] || {})[c.k]; if (!o && make) { (D.review[c.p.id] = D.review[c.p.id] || {})[c.k] = o = {}; } if (o && make) { o.cm = o.cm || []; o.vers = o.vers || []; } return o || null; };
-  const verList = (b) => { const c = ctx(b), o = rec(b); return [{ id: "v1", name: "V1", file: b.dataset.rvo || c.s.file }].concat(o && o.vers ? o.vers : []); };
+  /* V2 RENDERS (Eman 30 Nov): every sound whose editor sound differed from its preview got a new audio file rendered in TOY MACHINE V3 from the
+     sound's own preset + MIDI (MIDI snapped onto the beat grid where it was off). The preview stays V1; the render is an extra version "V2".
+     List: admin/v3/v2.json { packId: { slug: { f: "admin/v3/v2/<pack>.mp3#t=a,b", n?: gridded notes } } }. Turn off: STATIC_V2 = false */
+  const STATIC_V2 = true; let v2List = null;
+  if (STATIC_V2) fetch("/admin/v3/v2.json?t=" + Date.now()).then((r) => (r.ok ? r.json() : {})).then((j) => { v2List = j || {}; document.querySelectorAll(".rvvr").forEach((x) => (x.dataset.sig = "")); setTimeout(() => { try { later(); } catch (e) {} }, 0); }).catch(() => { v2List = {}; });
+  const v2Of = (c) => { if (!v2List || !c) return null; const sl = String(kOf(c.s.file)).split("/").pop().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); return (v2List[c.p.id] || {})[sl] || null; };
+  const verList = (b) => { const c = ctx(b), o = rec(b), mine = o && o.vers ? o.vers : [], s2 = v2Of(c);
+    const st = s2 ? [{ id: "v2r", name: "V" + (mine.length + 2), file: "/" + s2.f.replace(/^\//, ""), v3: { notes: s2.n || null, base: true, grid: !!s2.n } }] : [];
+    return [{ id: "v1", name: "V1", file: b.dataset.rvo || c.s.file }].concat(mine.length ? mine.concat(st) : st); };
   const curV = new Map();   // card key -> selected version id (this visit only)
   const vKey = (b) => b.dataset.pid + "|" + kOf((ctx(b) || { s: {} }).s.file);
   const selV = (b) => curV.get(vKey(b)) || "v1";
@@ -655,6 +663,7 @@
       try { const ix = v3Cache.has(dir) ? v3Cache.get(dir) : await readJson(dir + "index.json"); v3Cache.set(dir, ix); const nm = String(c.s.name || "").toLowerCase();
         const hit = ix && Object.keys(ix).find((k) => (ix[k].names || []).some((x) => String(x).toLowerCase() === nm)); if (hit) base = await get(hit); } catch (e) { v3Cache.set(dir, null); }
     }
+    if (own && own.base && base) return Object.assign({}, base, { notes: own.notes || base.notes, from: v.name + (own.grid ? " · MIDI ON THE GRID" : "") });
     if (own && own.preset) { try { const pr = await readJson(new URL(own.preset, location.href).href); return { bpm: own.bpm || (base && base.bpm), key: own.key || (base && base.key) || "", notes: own.notes || [], preset: pr, from: v.name }; } catch (e) { toast("That version's V3 sound did not load, opening the original"); } }
     return base ? Object.assign({ from: "" }, base) : null;
   }
