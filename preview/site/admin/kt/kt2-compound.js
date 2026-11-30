@@ -125,10 +125,41 @@ window.KillToyCompound = (function () {
       }
       if (synced || moved) changed();   // the edit already sent the state; send it again with the tags as they are now
     };
+    // Whole copies of a compound dragged to other rows (several commands in a row: a new lane, then the others).
+    // Each step alone looks like an edit inside ONE copy, so the other copies followed it and jumped, and the
+    // moved copy kept its old remembered start. Now the steps run with the syncing held, then every copy that
+    // moved as a whole takes its new start. KT2_CMP_WHOLE_OLD = the old behaviour.
+    let hold = 0;
+    window.KT2CmpWhole = (ids, fn) => {
+      if (window.KT2_CMP_WHOLE_OLD) return fn();
+      const want = new Set(ids), pre = new Map();
+      for (const [inst, list] of byInst()) {
+        const inn = list.filter((x) => want.has(x.c.id));
+        if (!inn.length) continue;
+        if (inn.length !== list.length) return fn();   // part of a copy: that is an edit inside, let it sync
+        pre.set(inst, new Map(list.map((x) => [x.c.id, x.c.start])));
+      }
+      if (!pre.size) return fn();
+      hold++;
+      const fin = () => {
+        hold--;
+        const m = byInst();
+        for (const [inst, starts] of pre) {
+          const list = m.get(inst); if (!list) continue;
+          const ds = list.map((x) => x.c.start - starts.get(x.c.id));
+          if (ds.every((d) => Math.abs(d - ds[0]) < 1e-6)) list.forEach((x) => (x.c.cmp = { ...x.c.cmp, at: x.c.cmp.at + ds[0] }));
+        }
+        changed();
+      };
+      let r;
+      try { r = fn(); } catch (e) { fin(); throw e; }
+      return r && typeof r.then === "function" ? r.then((v) => { fin(); return v; }, (e) => { fin(); throw e; }) : (fin(), r);
+    };
     const wrap = (name) => {
       const orig = handlers[name];
       if (!orig) return;
       handlers[name] = (args) => {
+        if (hold) return orig(args);
         const pre = snap(), preIds = new Set(members().map((x) => x.c.id));
         const r = orig(args);
         if (r && typeof r.then === "function") return r.then((v) => { after(pre, preIds); return v; });
@@ -817,6 +848,12 @@ window.KillToyCompound = (function () {
       if (!g) return;
       if (e.detail === 2) { e.stopPropagation(); e.preventDefault(); open(g.inst); return; }
       if (window.KT2 && KT2.tool && KT2.tool !== "select") return;   // delete / mute tools act on all of it themselves
+      // pressing a compound that is already one of several picked things keeps the pick, so all of them drag together
+      // (robot seed 332: it narrowed the pick to this compound and the other 5 picked clips stayed behind). KT2_CMP_KEEP_PICK_OLD = old.
+      if (!window.KT2_CMP_KEEP_PICK_OLD && typeof selectedIds === "function") {
+        const sel = selectedIds();
+        if (sel.includes(node.dataset.clipId) && sel.some((x) => !g.members.some((m) => m.c.id === x))) return;
+      }
       if (!(e.shiftKey || e.metaKey || e.ctrlKey)) select(g);
     }, true);
     document.addEventListener("contextmenu", (e) => {

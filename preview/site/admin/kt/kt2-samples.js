@@ -163,7 +163,7 @@
     const r = await run("addSample", { url: it.url, path: it.file, name: it.name, trackId: null, start: Math.max(0, at), bpm: 0, origBpm: 0, key: null,
                                        laneName: (pack ? pack.name + " " : "") + (LANE[it.type] || "Sample"), libType: it.type, oneShot: true, gainDb: it.gain_db || 0 });
     if (!r || r.error) { if (typeof toast === "function") toast((r && r.error) || "Couldn't add that sound.", true); return; }
-    if (r.clipId) { ui.selectedClip = r.clipId; render(); }
+    if (r.clipId) { if (typeof pickNew === "function" && !window.KT2_GRID_DRAG_OLD) pickNew(r.clipId); else { ui.selectedClip = r.clipId; pickOnly(); render(); } }
     if (typeof toast === "function") toast(`${it.name} added${typeof barAt === "function" ? " at bar " + barAt(at) : ""}.`);
   }
 
@@ -291,9 +291,9 @@
     const r = await run("addSample", { url: it.url, path: it.file, name: it.name, trackId: t.trackId || null, start: Math.max(0, t.start), bpm: 0, origBpm: 0, key: null,
                                        laneName: (pack ? pack.name + " " : "") + (LANE[it.type] || "Sample"), libType: it.type, oneShot: true, gainDb: it.gain_db || 0 });
     if (!r || r.error) { if (typeof toast === "function") toast((r && r.error) || "Couldn't add that sound.", true); return; }
-    if (!t.trackId && r.trackId && spot) await run("setLaneGap", { trackId: r.trackId, ...spot });
-    if (onRow && r.clipId) await run("setClipRow", { clipId: r.clipId, start: Math.max(0, t.start), row: onRow });
-    if (r.clipId) { ui.selectedClip = r.clipId; render(); }
+    if (!t.trackId && r.trackId && spot) await run("setLaneGap", { trackId: r.trackId, ...spot, drag: !window.KT2_DROP_UNDO_OLD });   // drag: part of the drop's one undo step (it took two Cmd+Z before 30 Nov)
+    if (onRow && r.clipId) await run("setClipRow", { clipId: r.clipId, start: Math.max(0, t.start), row: onRow, drag: !window.KT2_DROP_UNDO_OLD });
+    if (r.clipId) { if (typeof pickNew === "function" && !window.KT2_GRID_DRAG_OLD) pickNew(r.clipId); else { ui.selectedClip = r.clipId; pickOnly(); render(); } }
   }
   window.KT2Samples.place = (id, t) => { const k = (data || []).find((p) => p.items.some((x) => x.id === id)); const it = k && k.items.find((x) => x.id === id); return it ? place(it, k, t) : null; };
 

@@ -463,7 +463,8 @@
     <div class="k2h-qhint" id="k2h-qhint">Enter: ask Claude to rank them too</div>
     <div class="k2h-lbl">Folders <button class="k2h-addf" id="k2h-addf" title="New folder">+</button></div>
     <div class="k2h-folders" id="k2h-folders"></div>
-    <div class="k2h-tip">Drag a project's cover onto a folder to put it there. Drop a picture on a cover to change it. Double-click a title to rename it.</div>`;
+    <div class="k2h-upd" id="k2h-upd"></div>`;
+  mountUpdatePanel(side.querySelector("#k2h-upd"));
   const qIn = side.querySelector("#k2h-q");
   let Q = "", FOLDER = "all";
   qIn.addEventListener("input", () => { Q = qIn.value; claudeRank = null; render(true); });
@@ -515,6 +516,82 @@
                 custom: (a, b) => { const o = DB.order || [], i = o.indexOf(a.name), j = o.indexOf(b.name); return (i < 0 ? 1e6 : i) - (j < 0 ? 1e6 : j) || t(b.lastOpen) - t(a.lastOpen); } }[by] || (() => 0);
     return [...list].sort(f);
   }
+
+
+// UPDATE panel in the bottom-left corner of ALL PROJECTS (Eman, 30 Nov 2026; it replaced the drag/drop/rename hint text).
+// Shows the version, when it was last updated, a check icon and an UPDATE button.
+//   Desktop app: asks the app (window.killtoyDesktop.update) what is applied and what waits in the update feed folder;
+//     UPDATE copies the newer page files in and reloads. The app also offers an update at launch.
+//   Web page: the check fetches the page again and compares it with what is running; UPDATE reloads to get the newest.
+// KT2_UPDATE_PANEL_OFF = true: no panel at all.
+function mountUpdatePanel(box) {
+  if (!box || window.KT2_UPDATE_PANEL_OFF) { if (box) box.remove(); return; }
+  if (!document.getElementById("k2h-upd-css")) {
+    const st = document.createElement("style"); st.id = "k2h-upd-css";
+    st.textContent = `
+.k2home .k2h-upd { margin-top: auto; padding: 14px; background: #1a1a1f; border: 1px solid rgba(255,255,255,0.08); display: flex; flex-direction: column; gap: 8px; }
+.k2home .k2h-upd .u-top { display: flex; align-items: center; justify-content: space-between; font: 700 10px var(--font); letter-spacing: 0.14em; text-transform: uppercase; color: #8d8a99; }
+.k2home .k2h-upd .u-ver { font: 700 15px/1.2 var(--font); color: #ecebf2; word-break: break-word; }
+.k2home .k2h-upd .u-stat { font: 600 12px/1.35 var(--font); color: #8d8a99; display: flex; align-items: center; gap: 7px; }
+.k2home .k2h-upd .u-stat i { width: 8px; height: 8px; border-radius: 50%; background: #5c5c64; flex: none; }
+.k2home .k2h-upd[data-s="ok"] .u-stat i { background: #4ade80; }
+.k2home .k2h-upd[data-s="new"] .u-stat { color: #E4FF3A; }
+.k2home .k2h-upd[data-s="new"] .u-stat i { background: #E4FF3A; box-shadow: 0 0 8px rgba(228,255,58,0.5); }
+.k2home .k2h-upd[data-s="bad"] .u-stat i { background: #ff5a5a; }
+.k2home .k2h-upd .u-last { font: 500 11px/1.3 var(--font); color: #6d6b78; }
+.k2home .k2h-upd .u-row { display: flex; gap: 6px; }
+.k2home .k2h-upd button { appearance: none; border: 0; border-radius: 0; cursor: pointer; font: 800 11px var(--font); letter-spacing: 0.12em; text-transform: uppercase; height: 34px; }
+.k2home .k2h-upd .u-chk { width: 38px; background: #26252e; color: #ecebf2; display: grid; place-items: center; }
+.k2home .k2h-upd .u-chk:hover { background: #31303b; }
+.k2home .k2h-upd .u-chk svg { width: 17px; height: 17px; }
+.k2home .k2h-upd .u-chk.spin svg { animation: k2hspin 0.8s linear infinite; }
+@keyframes k2hspin { to { transform: rotate(360deg); } }
+.k2home .k2h-upd .u-go { flex: 1; background: #26252e; color: #ecebf2; }
+.k2home .k2h-upd[data-s="new"] .u-go { background: #E4FF3A; color: #131218; }
+.k2home .k2h-upd .u-go:disabled { opacity: 0.5; cursor: default; }`;
+    document.head.append(st);
+  }
+  box.innerHTML = `<div class="u-top"><span>Updates</span></div><div class="u-ver">KILLTOY</div>
+    <div class="u-stat"><i></i><span>Checking...</span></div><div class="u-last"></div>
+    <div class="u-row"><button class="u-chk" title="Check for a new update" aria-label="Check for a new update"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button><button class="u-go">Update</button></div>`;
+  const $v = box.querySelector(".u-ver"), $s = box.querySelector(".u-stat span"), $l = box.querySelector(".u-last"), $c = box.querySelector(".u-chk"), $g = box.querySelector(".u-go");
+  const D = window.killtoyDesktop && window.killtoyDesktop.update ? window.killtoyDesktop : null;
+  const when = (t) => { if (!t) return ""; const d = new Date(t); return d.toLocaleDateString(undefined, { day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }); };
+  const show = (state, stat, ver, last) => { box.dataset.s = state; $s.textContent = stat; if (ver != null) $v.textContent = ver; if (last != null) $l.textContent = last; };
+  let first = null, builtAt = 0;
+  async function pageHash() { const r = await fetch(location.pathname + "?kt=" + Date.now(), { cache: "no-store" }); const t = await r.text(); let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return h + ":" + t.length; }
+  async function check(manual) {
+    $c.classList.add("spin");
+    try {
+      if (D) {
+        const st = await D.update("status");
+        if (!builtAt) { try { const b = await (await fetch("desktop-build.json", { cache: "no-store" })).json(); builtAt = Date.parse(b.built) || 0; } catch (e) { /* no stamp */ } }
+        if (st.error) return show("bad", "Updates are not set up in this copy", "KILLTOY desktop", "");
+        const a = st.applied;
+        const last = a ? "Last updated " + when(a.at) : builtAt ? "Built " + when(builtAt) + " (packed with the app)" : "Packed with the app";
+        if (!st.feed) show("bad", "No update folder found (is the drive plugged in?)", a ? "Version " + a.version : "Packed version", last);
+        else if (st.available) show("new", "New update ready" + (st.feed.note ? ": " + st.feed.note : ""), "Version " + (a ? a.version : "packed"), last);
+        else show("ok", "Up to date", "Version " + (a ? a.version : st.feed.version), last);
+      } else {
+        const h = await pageHash();
+        if (first == null) first = h;
+        const stamp = "Opened " + when(Date.now());
+        if (h !== first) show("new", "New update ready", "KILLTOY web", stamp);
+        else show("ok", "Up to date", "KILLTOY web", stamp);
+      }
+    } catch (e) { show("bad", "Could not check right now", null, null); }
+    finally { setTimeout(() => $c.classList.remove("spin"), manual ? 500 : 0); }
+  }
+  $c.onclick = () => check(true);
+  $g.onclick = async () => {
+    $g.disabled = true;
+    try {
+      if (D) { show("ok", "Updating...", null, null); const r = await D.update("run"); if (!r.ok) show("bad", r.error || "The update did not finish", null, null); }
+      else location.reload();
+    } finally { setTimeout(() => { $g.disabled = false; check(); }, 1500); }
+  };
+  check();
+}
 
   function render(full) {
     if (!ui.home) return;

@@ -1322,6 +1322,8 @@
       return _run.apply(this, [cmd, args]);
     };
   }
+  // the same colour rule for the one-command grid drop (app.js gridDragStart sends it along for every empty-row landing)
+  K.moveColor = (clipId) => { const c = findClip(clipId); return c ? realHex(c.color || colorOf(c.track)) || undefined : undefined; };
   // inside a compound it is a whole playground too: free rows and empty grid rows (Eman, 5 Nov 21:10)
   K.freeRows = () => !html.classList.contains("k2-rec") && (!html.classList.contains("k2-inside") || !window.KT2_CMP_ONE_LANE);
   const SEEN = new Set();
@@ -1344,13 +1346,18 @@
       const own = rowOf(t.id);
       // a row that has shown once stays (Eman, 4 Nov: moving a clip must never move any other clip,
       // and hiding its emptied row shifted every row under it up one)
-      if (own && t.clips.length && away === t.clips.length && !own.dataset.k2off && !SEEN.has(t.id)) { own.style.display = "none"; own.dataset.k2away = "1"; }
+      // 30 Nov: that list of "rows that showed once" lived only in the page (gone on reload, wrong after undo), so
+      // rows still jumped. Whether a lane has a row now comes from the song alone, and the engine keeps every other
+      // row where it was (playground.js "ROWS ARE PLACES"). KT2_ROW_PIN_OFF = the old list.
+      const seen = window.KT2_ROW_PIN_OFF && SEEN.has(t.id);
+      if (own && t.clips.length && away === t.clips.length && !own.dataset.k2off && !seen) { own.style.display = "none"; own.dataset.k2away = "1"; }
       else {
         if (own && own.dataset.k2away) { delete own.dataset.k2away; if (!own.dataset.k2off) own.style.display = ""; }
         if (own && t.clips.length) SEEN.add(t.id);
       }
     }
-    for (const h of hosts) if (h.style.display === "none" && !h.dataset.k2away) { h.style.display = ""; delete h.dataset.k2off; }
+    // a row with another lane's pattern on it always shows (it stayed hidden when all its own patterns were away: that pattern was invisible)
+    for (const h of hosts) if (h.style.display === "none" && (!h.dataset.k2away || !window.KT2_ROW_PIN_OFF)) { h.style.display = ""; delete h.dataset.k2off; delete h.dataset.k2away; }
   }
 
   // One open grid (Eman): no "+ Lane" buttons, the rows just keep going. The empty rows under
@@ -1385,7 +1392,19 @@
     for (let i = 0; i < n; i++) { const g = ghost(false); g.dataset.gapI = i; rows.insertBefore(g, anchor); }
   }
   // where a ghost row is on the grid: { gap, before } for moveClipToNewLane / setLaneGap
-  K.ghostSpot = (row) => row && row.classList.contains("k2-ghost") ? { gap: +row.dataset.gapI || 0, before: row.dataset.gapOf || undefined } : {};
+  // 30 Nov: plus the row itself, counted from the top of the grid ({ at }), so the engine puts the lane on exactly
+  // that row whatever the lanes around it do (not inside a compound, which shows its own rows)
+  K.rowIndex = (row) => {
+    if (!row || html.classList.contains("k2-inside") || html.classList.contains("k2-rec") || window.KT2_ROW_PIN_OFF) return null;
+    const rows = [...document.querySelectorAll("#rows > .row")].filter((r) => r.offsetParent && !r.classList.contains("master") && r.dataset.kind !== "beat");
+    const i = rows.indexOf(row);
+    return i < 0 ? null : i;
+  };
+  K.ghostSpot = (row) => {
+    if (!row || !row.classList.contains("k2-ghost")) return {};
+    const at = K.rowIndex(row);
+    return { gap: +row.dataset.gapI || 0, before: row.dataset.gapOf || undefined, ...(at == null ? {} : { at }) };
+  };
   // A clip dropped on an empty row: a new lane of its kind there, and the clip moves onto it.
   window.addEventListener("mouseup", (e) => {
     const dragging = document.querySelector("#rows .clip.dragging");
@@ -1594,7 +1613,10 @@
       window.removeEventListener("mousemove", move); window.removeEventListener("mouseup", up);
       if (!box) return;
       const gone = box; gone.classList.add("out"); setTimeout(() => gone.remove(), 260);   // short fade away on release
-      const ids = [...new Set([...keep, ...hits])].filter(Boolean);
+      let ids = [...new Set([...keep, ...hits])].filter(Boolean);
+      // a box over part of a compound picks all of it, like a click does (CMP-08, robot seed 313: the box took 1 of 3
+      // members, so Alt-drag copied only that member). KT2_BOX_CMP_OLD = only what the box touched.
+      if (!window.KT2_BOX_CMP_OLD && window.KT2Compound && KT2Compound.idsFor) ids = [...new Set(ids.flatMap((x) => KT2Compound.idsFor(x)))];
       ui.selectedTrack = null;
       ui.selectedClip = ids[0] || null; ui.extraClips = new Set(ids.slice(1));
       ui.laneSig = ""; render();
@@ -1628,7 +1650,7 @@
       if (t && t.kind === "inst") run("newMidiClip", { trackId: t.id, start: at, bars: 1 }).then(async (r) => {
         if (!r || !r.ok) return;
         if (inside) await run("joinCompound", { clipIds: [r.clipId], inst: inside });
-        ui.selectedClip = r.clipId; render();
+        ui.selectedClip = r.clipId; pickOnly(); render();
       });
       else toast("Draw makes MIDI clips: use it on a MIDI row.");
       return;
@@ -2065,7 +2087,7 @@ html.kt2 #rows .clip.k2-seam.k2-alopen.k2-sl.k2-sr:not(.dragging) { clip-path: i
           i.parentNode.classList.add("busy");
           run("setClipFit", { clipId: c.id, [kind === "tempo" ? "tempo" : "key"]: want }).then((r) => {
             if (!r || r.error) return;
-            if (r.clipId) ui.selectedClip = r.clipId;
+            if (r.clipId) ui.selectedClip = r.clipId; pickOnly();
             toast(want ? `${c.name} plays in the song's ${kind} now.` : (same ? `${c.name} plays as it came in (the same as the song, so it sounds the same).` : `${c.name} plays as it came in.`));
           });
         };
@@ -2383,7 +2405,7 @@ html.kt2 #rows .clip.k2-seam.k2-alopen.k2-sl.k2-sr:not(.dragging) { clip-path: i
 
   function newPattern(kind, t, at, bars = 4, spot = {}) {
     // made on an empty row: the new lane sits on that row (its empty rows above it stay)
-    const park = (r) => { const id = r && (r.trackId || r.id); return !t && id && (spot.gap || spot.before) ? run("setLaneGap", { trackId: id, gap: spot.gap, before: spot.before }).then(() => r) : r; };
+    const park = (r) => { const id = r && (r.trackId || r.id); return !t && id && (spot.gap || spot.before || spot.at != null) ? run("setLaneGap", { trackId: id, gap: spot.gap, before: spot.before, at: spot.at }).then(() => r) : r; };
     // EMPTY PATTERN: an empty MIDI pattern (4 bars, or the loop's size); on an empty row it gets a
     // plain TOY MACHINE to play it, picked like any lane's instrument afterwards
     if (kind === "toy" || kind === "empty" || kind === "blank") {
@@ -2393,13 +2415,13 @@ html.kt2 #rows .clip.k2-seam.k2-alopen.k2-sl.k2-sr:not(.dragging) { clip-path: i
       return run("newInstrumentLane", { key: "builtin:toymachine" }).then(park).then(async (r) => {
         const id = r && (r.trackId || r.id);
         if (!id) return $("btn-inst").click();
-        const m = await run("newMidiClip", { trackId: id, start: at, bars });
+        const m = await run("newMidiClip", Object.assign({ trackId: id, start: at, bars }, window.KT2_NEWCLIP_COLOR_OLD ? {} : { color: col }));
         if (!m || !m.clipId) return m;
-        await run("setClipColor", { clipIds: [m.clipId], color: col });
+        if (window.KT2_NEWCLIP_COLOR_OLD) await run("setClipColor", { clipIds: [m.clipId], color: col });
         // BLANK (a double-click on the playground, Eman 5 Nov 01:45): no synth yet, the pattern shows ADD INSTRUMENT
         if (kind === "blank") { await run("setNoInstrument", { trackId: id, on: true }); await run("renameTrack", { trackId: id, name: "NEW PATTERN" }); }
         if (t && t.kind !== "beat" && K.freeRows()) await run("setClipRow", { clipId: m.clipId, row: t.id });
-        ui.selectedClip = m.clipId; render();
+        ui.selectedClip = m.clipId; pickOnly(); render();
         return m;
       });
     }
@@ -2409,7 +2431,7 @@ html.kt2 #rows .clip.k2-seam.k2-alopen.k2-sl.k2-sr:not(.dragging) { clip-path: i
     }
     if (kind === "drums") {
       if (window.KillDrum && KillDrum.newLane) return KillDrum.newLane(at);
-      const pick = (r) => { if (r && r.clipId) { ui.selectedClip = r.clipId; render(); } return r; };
+      const pick = (r) => { if (r && r.clipId) { ui.selectedClip = r.clipId; pickOnly(); render(); } return r; };
       if (t && t.kind === "inst" && [...(t.plugins || []), ...t.clips.flatMap((x) => x.plugins || [])].some((p) => p.kit)) return run("newMidiClip", { trackId: t.id, start: at, bars }).then(pick);
       return run("newInstrumentLane", { key: "builtin:toydrums" }).then(park).then((r) => { const id = r && (r.trackId || r.id); if (id) return run("newMidiClip", { trackId: id, start: at, bars }).then(pick); });
     }

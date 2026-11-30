@@ -444,10 +444,10 @@ async function k2DropFiles(audio, t) {
     const res = await run("addSample", { ...recFlag(), id: s.id, path: s.path, name: ps.name, trackId: where.trackId || null, start: at, bpm: 0, origBpm: ps.bpm || 0, key: ps.key || null,
       ...(k2 ? { listen: true, fitSong: !empty } : {}) });
     if (!res || res.error) { if (it) k2LoaderFail(it); continue; }
-    if (!where.trackId && res.trackId && where.spot) await run("setLaneGap", { trackId: res.trackId, ...where.spot });
-    if (where.onRow && res.clipId) await run("setClipRow", { clipId: res.clipId, start: at, row: where.onRow });
-    if (res.clipId) await run("setClipColor", { clipIds: [res.clipId], color: cols[k] });
-    if (res.clipId) { ui.selectedClip = res.clipId; render(); }
+    if (!where.trackId && res.trackId && where.spot) await run("setLaneGap", { trackId: res.trackId, ...where.spot, drag: !window.KT2_DROP_UNDO_OLD });
+    if (where.onRow && res.clipId) await run("setClipRow", { clipId: res.clipId, start: at, row: where.onRow, drag: !window.KT2_DROP_UNDO_OLD });
+    if (res.clipId) await run("setClipColor", { clipIds: [res.clipId], color: cols[k], drag: !window.KT2_DROP_UNDO_OLD });
+    if (res.clipId) { if (typeof pickNew === "function" && !window.KT2_GRID_DRAG_OLD) pickNew(res.clipId); else { ui.selectedClip = res.clipId; pickOnly(); render(); } }
     if (it) k2LoaderDone(it, res.clipId);
     got.push({ ...res, name: ps.name, color: cols[k] });
     // the next sound goes on the row under this one
@@ -525,7 +525,7 @@ function dropSample(s, trackId, start) {
                      bpm: smp.sync && s.kind === "loop" && s.bpm ? s.bpm : 0, origBpm: s.kind === "loop" && s.bpm ? s.bpm : 0, key: s.key || null })
     .then((r) => {
       if (!r || r.error) return;
-      if (r.clipId) { ui.selectedClip = r.clipId; render(); }
+      if (r.clipId) { ui.selectedClip = r.clipId; pickOnly(); render(); }
       toast(`${s.name} added${s.bpm && smp.sync && s.kind === "loop" && s.bpm !== Math.round(bpm()) ? `, stretched from ${s.bpm} to ${Math.round(bpm())} BPM` : ""}.`);
     });
 }
@@ -565,8 +565,8 @@ function dropFiles(files, x, y) {
       const res = await run("addSample", { ...recFlag(), id: s.id, path: s.path, name: ps.name, trackId, start: pos, bpm: 0, origBpm: ps.bpm || 0, key: ps.key || null,
         ...(k2 ? { listen: true, fitSong: !(empty && first) } : {}) });
       if (!res || res.error) break;
-      if (!trackId && res.trackId && spot && !placed) { await run("setLaneGap", { trackId: res.trackId, ...spot }); placed = true; }
-      if (onRow && res.clipId) await run("setClipRow", { clipId: res.clipId, start: pos, row: onRow });
+      if (!trackId && res.trackId && spot && !placed) { await run("setLaneGap", { trackId: res.trackId, ...spot, drag: !window.KT2_DROP_UNDO_OLD }); placed = true; }
+      if (onRow && res.clipId) await run("setClipRow", { clipId: res.clipId, start: pos, row: onRow, drag: !window.KT2_DROP_UNDO_OLD });
       if (k2 && empty && first) await KT2ClipKey.askEmpty(res);
       first = false;
       trackId = res.trackId || trackId;

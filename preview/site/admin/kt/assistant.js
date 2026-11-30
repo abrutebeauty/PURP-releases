@@ -850,6 +850,7 @@
     "- The dice in TOY MACHINE's MIDI page roll new patterns by genre and mood; locked notes stay.",
     "- To ADD music (a melody, arp, bass line, chords, counter melody) use write_part: it reads the key and the chords already playing and writes notes that fit, then picks a sound from the words. Map words: \"top melody\" = register high; \"arp\" or \"arp sound\" = part arp; \"8 bit\" = sound \"8 bit\"; \"emotional\" = mood; \"first 16 bars\" = from_bar 1, to_bar 16.",
     "- Bars count from 1, 4 beats per bar. Everything is undoable (history).",
+    "- A sentence can hold several asks (\"add an 8 bar loop and make a new synth with an 8bit dystopian crystal castle arp\"): do them all in order, one tool call each (loop first, then write_part). TOY MACHINE only knows plain sound words, so put the sound in your own words from these: dark, cold, glassy, 8 bit, haunted, glitch, cursed, dirty, wide, wobbly, bell, pluck, pad (\"dystopian\" = dark cold glitch, \"castle\" = haunted, \"crystal\" = glassy). Keep the words Eman said too.",
   ].join("\n");
 
   // -------------------------------------------------------------------------
@@ -1176,7 +1177,8 @@
 
   // -------------------------------------------------------------------------
   // Ears: streaming speech-to-text.
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  // VOICE (KT2Voice, kt2-voice.js): on the desktop app the ears are the local Whisper, on the web the browser's Web Speech
+  const SR = (window.KT2Voice && window.KT2Voice.RecognitionClass && window.KT2Voice.RecognitionClass()) || window.SpeechRecognition || window.webkitSpeechRecognition;
   // One recognition session runs for as long as the mic is on (no restarts between turns,
   // so no words are lost). Each turn starts after the results the last turn used (rec.base).
   // Words that are only the assistant's own voice coming back through the speakers are
@@ -1277,8 +1279,24 @@
   const speaking = () => A.mode === "speaking";
   let spokeAt = 0; // when the voice last stopped, for telling its echo from Eman
 
+  // the mood of a reply, for the voice: a question or a failure sounds different from a done
+  function moodOf(text) {
+    if (/\b(sorry|couldn't|can't|didn't|no lane|isn't|not allowed|failed)\b/i.test(text)) return "calm";
+    if (/!/.test(text)) return "excited";
+    if (/\b(done|nice|there you go|looped|added|made|saved)\b/i.test(text)) return "happy";
+    return "neutral";
+  }
   function say(text) {
     renderBubble();
+    if (window.KT2Voice && text) {   // Chatterbox / Kokoro / the browser voice, whichever works (kt2-voice.js)
+      spokenWords = new Set(norm(text).split(" "));
+      setMode("speaking");
+      window.KT2Voice.speak(text, { mood: moodOf(text), avatar: false }).then((r) => {
+        if (r && r.stopped) return;   // cut by Eman talking again: stopVoice already set the mode
+        spokeAt = Date.now(); if (A.mode === "speaking") setMode(A.live ? "listening" : "idle");
+      });
+      return;
+    }
     if (!window.speechSynthesis || !text) { setMode(A.live ? "listening" : "idle"); return; }
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text.replace(/\bKILLTOY\b/g, "kill toy"));
@@ -1293,6 +1311,7 @@
 
   function stopVoice() {
     if (A.mode === "speaking") spokeAt = Date.now();
+    if (window.KT2Voice) window.KT2Voice.stop();
     if (window.speechSynthesis) speechSynthesis.cancel();
     if (A.mode === "speaking") setMode(A.live ? "listening" : "idle");
   }

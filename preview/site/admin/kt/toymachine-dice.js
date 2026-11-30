@@ -1423,7 +1423,7 @@
       try { showHome(false); } catch (e) {}
       const r = await run("newInstrumentLane", { key: "builtin:toymachine" }), id = r && (r.trackId || r.id);
       const m = await run("newMidiClip", { trackId: id, start: 0, bars: 4 });
-      ui.selectedClip = m.clipId; if (typeof render === "function") render();
+      ui.selectedClip = m.clipId; pickOnly(); if (typeof render === "function") render();
       const tr = ui.state.tracks.find((x) => x.id === id);
       openLaneWindow({ t: tr, clip: tr.clips.find((c) => c.id === m.clipId) });
       let n = 0;

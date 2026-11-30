@@ -2183,6 +2183,8 @@ body.science-open .k2x-tip, body.science-open .k2x-ring { display: none !importa
 .kt2 .k2-al-pt { fill: #141318; stroke: var(--c); stroke-width: 1.5; cursor: grab; }
 .kt2 .k2-al-pt:hover { fill: #E4FF3A; stroke: #E4FF3A; }
 .kt2 .k2-al-clip { position: absolute; inset: 0; overflow: hidden; }
+/* the last point sits on the pattern's right edge: its other half was cut off and hit nothing (overnight 30 Nov). html.kt2-aledge-old = as before */
+html.kt2:not(.kt2-aledge-old) .k2-al-clip { overflow: visible; clip-path: inset(0 -8px 0 0); }
 /* the name never cuts off: on a short pattern it runs on past the pattern's end, on a dark chip */
 .kt2 .k2-al-head { position: absolute; left: 2px; top: 2px; min-width: calc(100% - 4px); display: flex; align-items: center; gap: 4px; height: 13px; pointer-events: none; z-index: 2; }
 .kt2 .k2-al-head.k2-al-over { background: rgba(20, 19, 24, 0.94); padding-right: 4px; }

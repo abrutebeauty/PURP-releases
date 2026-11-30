@@ -212,6 +212,10 @@
       const fresh = clipOf(c.id) || c;
       let r = fresh.rhythm ? extend(fresh.rhythm, ticksOf(fresh), Math.round(len / tickSec())) : { hits: [0], startAt: 0, parts: [], role: guessRole(fresh.name) };
       const res = await send(fresh, r, len);
+      // Shift is this pull's own key, not "add to the pick": the stretched sound ends up as the ONE picked pattern.
+      // (30 Nov: the Shift press also added it to whatever was picked, so the kick and the hats Eman had just
+      // stretched stayed picked together and the next drag moved both.) KT2_PICK_KEEP_OLD = old.
+      if (!window.KT2_PICK_KEEP_OLD && typeof ui !== "undefined" && ui.extraClips && ui.extraClips.size) { ui.selectedClip = c.id; ui.extraClips.clear(); if (typeof render === "function") render(); }
       // the menu no longer pops up by itself (Eman, 11 Nov 02:51): the clip menu has RHYTHM, and the clip gets a small icon
       return res;
     };

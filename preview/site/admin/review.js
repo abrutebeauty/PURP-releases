@@ -738,7 +738,7 @@
     const chip = (b.querySelector(".ck-chip") || {}).textContent || "";
     const el = document.createElement("div"); el.className = "rvlb";
     el.innerHTML = `<div class="lbx"><div class="lbh"><b class="lbc">${esc(chip)}</b><span class="lbn">${esc(c.s.name || "")}</span><span class="lbv">${esc(v.name)}${SYN_LABEL && synOf(c, v) ? " \u00b7 " + esc(synOf(c, v)) : ""}</span><span class="rvsp"></span><em class="rvb rvsq" data-lb="x">&times;</em></div>
-      <div class="lbtabs"><em class="rvb lbtab on" data-lb="tab" data-tab="wave">WAVEFORM + COMMENTS</em><em class="rvb lbtab" data-lb="tab" data-tab="midi">${isDrum(c) ? "KILLDRUM" : V3_EDIT ? "MIDI + TOY MACHINE V3" : "MIDI · TOY MACHINE V1"}</em></div>
+      <div class="lbtabs"><em class="rvb lbtab on" data-lb="tab" data-tab="wave">WAVEFORM + COMMENTS</em><em class="rvb lbtab" data-lb="tab" data-tab="midi">${isDrum(c) ? "KILLDRUM" : V3_EDIT ? (window.KT_LAB_V4_OFF ? "MIDI + TOY MACHINE V3" : "MIDI + TOY MACHINE V4") : "MIDI · TOY MACHINE V1"}</em></div>
       <div class="lbpane" data-pane="wave"><div class="lbw"><canvas></canvas><div class="lbov"></div><i class="lbph"></i></div>
       <div class="lbt"><em class="rvb lbpl" data-lb="play">PLAY</em><span class="lbtm">0:00.0 / 0:00.0</span><span class="rvsp"></span><em class="rvb lbad" data-lb="add">+ COMMENT AT PLAYHEAD</em></div>
       <div class="lbl"></div></div>
@@ -786,7 +786,7 @@
       if (n === "wave") return; try { au.pause(); } catch (e) {}
       const host = el.querySelector(".lbmidi"); if (host.firstChild) return;
       const m = /(\d{2,3})\s*[·.,]\s*([A-G][#b]?m?)/.exec(c.s.meta || "") || [], o = rec(b);
-      const f = document.createElement("iframe"); f.src = "/admin/kt/lab.html?go=1"; f.allow = "autoplay; midi"; host.appendChild(f);
+      const f = document.createElement("iframe"); f.src = "/admin/kt/lab.html?go=1&v=5"; f.allow = "autoplay; midi"; host.appendChild(f);
       const legacy = (o && (Array.isArray(o.midi) ? o.midi : o.notes)) || [];
       if (!V3_EDIT) host.insertAdjacentHTML("beforeend", '<p class="lbmn">Plays through TOY MACHINE V1 on a neutral Init patch (pick any sound in the VST tab). Your notes are saved with this sound.</p>');
       else host.insertAdjacentHTML("beforeend", '<div class="lbsv"><em class="rvb lbsave busy" data-lb="v3save">SAVE AS NEW VERSION</em><span class="lbst">LOADING…</span><span class="lbpn"></span></div>');

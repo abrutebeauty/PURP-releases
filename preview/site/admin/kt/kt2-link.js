@@ -63,7 +63,17 @@
       if (plugShape(fp) === plugShape(to.plugins)) {
         // same effects in the same order: the knobs and switches move, their ids (and automation) stay
         to.plugins.forEach((p, i) => { const { id: _i, autoOf: _a, ...rest } = structuredClone(fp[i]); Object.assign(p, rest); });
-      } else to.plugins = fp.map(clonePlug);
+      } else if (window.KT2_LINK_KEEPFX_OLD) to.plugins = fp.map(clonePlug);
+      else {
+        // Overnight 30 Nov (fuzz): an effect added to one pattern gave its linked patterns brand-new ids for ALL their
+        // effects, so an automation line on an effect they already had lost it. An effect of the same kind keeps its id.
+        const old = (to.plugins || []).slice();
+        to.plugins = fp.map((q) => {
+          const y = clonePlug(q), k = old.findIndex((o) => o.type === q.type);
+          if (k >= 0) { const [o] = old.splice(k, 1); y.id = o.id; if (o.autoOf !== undefined) y.autoOf = o.autoOf; }
+          return y;
+        });
+      }
       n++;
     }
     return n;
@@ -153,6 +163,7 @@
       stamp();
       const hint = hintOf(args), split = splitFresh(before, hint);
       if (mirror(before, hint) || split) { changed(); restart(); }
+      if (/^(removePlugin|clearEffects|applyChain)$/.test(cmd) && window.KT2_sweepFxAuto && !window.KT2_ORPHAN_AUTO_OLD) window.KT2_sweepFxAuto();   // after the copies took the new chain
     };
     const r = h(args);
     if (r && typeof r.then === "function") return r.then((v) => { post(); return v; });

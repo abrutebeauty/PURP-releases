@@ -457,7 +457,7 @@
     const bars = Math.max(1, Math.round(c.length / secPerBar()));
     const m = await run("newMidiClip", { trackId: r.trackId, start: c.start, bars });
     if (key === "builtin:toydrums") {   // drums don't copy the melody: an empty KILLDRUM pattern under it
-      if (m && m.clipId) { ui.selectedClip = m.clipId; render(); }
+      if (m && m.clipId) { ui.selectedClip = m.clipId; pickOnly(); render(); }
       return toast("KILLDRUM on a new row, same spot. Double-click the pattern to open it.");
     }
     if (m && m.clipId) await run("setMidiNotes", { clipId: m.clipId, notes: structuredClone(c.notes || []) });

@@ -86,12 +86,19 @@ window.KillToyArrange = (function () {
       Object.assign(base, { start: a, length: b - a, notes: notes.sort((x, y) => x.start - y.start), take: 0, takes: 0 });
       if (base.beats != null) base.beats = (b - a) / spb();
       delete base.takeNotes; delete base.takeTone; delete base.takeInfo;
+      unlinkIds(t.clips.filter((c) => c !== base && list.includes(c)).map((c) => c.id));
       t.clips = t.clips.filter((c) => c === base || !list.includes(c));
       changed(); return { ok: true, clipId: base.id };
     };
 
     // Insert time: everything from `at` on moves later by `seconds`. A MIDI clip across the
     // point stretches (its later notes move); an audio clip across it is cut in two.
+    // Overnight 30 Nov (arrange fuzz): clips cut or removed here never told the automation lines that follow their pattern
+    // (lane.clips), so lines kept stale ids and cut halves lost their line. Same as a normal cut/delete in app.js
+    // (autoLinkClip / autoUnlinkClips). KT2_SECTION_CUT_AUTO_OLD = as before.
+    const autoOn = () => !window.KT2_SECTION_CUT_AUTO_OLD && !window.KT2_AL_LINK_OFF;
+    const linkHalf = (t, fromId, newId) => { if (!autoOn()) return; for (const h of [t, ...S.tracks.filter((x) => x.layerOf === t.id)]) for (const l of h.automation || []) if (l.clips && l.clips.includes(fromId) && !l.clips.includes(newId)) l.clips.push(newId); };
+    const unlinkIds = (ids) => { if (!autoOn() || !ids.length) return; for (const h of S.tracks) { if (!h.automation) continue; h.automation = h.automation.filter((l) => { if (!l.clips || !l.clips.some((x) => ids.includes(x))) return true; l.clips = l.clips.filter((x) => !ids.includes(x)); return l.clips.length > 0; }); if (h.autoFold) h.autoFold = h.autoFold.filter((x) => !ids.includes(x)); } };
     handlers.insertTime = ({ at, seconds }) => {
       if (!(seconds > 0)) return { error: "Nothing to insert." };
       for (const t of S.tracks) {
@@ -107,7 +114,7 @@ window.KillToyArrange = (function () {
             const right = clone(c);
             trimLeft(right, at - c.start); right.start += seconds;
             trimRight(c, at - c.start);
-            t.clips.splice(t.clips.indexOf(c) + 1, 0, right);
+            t.clips.splice(t.clips.indexOf(c) + 1, 0, right); linkHalf(t, c.id, right.id);
           }
         }
       }
@@ -128,7 +135,7 @@ window.KillToyArrange = (function () {
           const end = c.start + c.length;
           if (end <= at + EPS) continue;
           if (c.start >= b - EPS) { c.start -= seconds; continue; }
-          if (c.start >= at - EPS && end <= b + EPS) { t.clips = t.clips.filter((x) => x !== c); continue; }
+          if (c.start >= at - EPS && end <= b + EPS) { t.clips = t.clips.filter((x) => x !== c); unlinkIds([c.id]); continue; }
           if (c.start >= at - EPS) { trimLeft(c, b - c.start); c.start -= seconds; continue; }   // starts inside the gap
           if (end <= b + EPS) { trimRight(c, at - c.start); continue; }                         // ends inside the gap
           // runs right across the gap
@@ -141,12 +148,17 @@ window.KillToyArrange = (function () {
             const right = clone(c);
             trimLeft(right, b - c.start); right.start = at;
             trimRight(c, at - c.start);
-            t.clips.splice(t.clips.indexOf(c) + 1, 0, right);
+            t.clips.splice(t.clips.indexOf(c) + 1, 0, right); linkHalf(t, c.id, right.id);
           }
         }
       }
-      for (const lane of autoLanes())
-        lane.points = (lane.points || []).filter((p) => p.t < at - EPS || p.t >= b - EPS).map((p) => (p.t >= b - EPS ? { ...p, t: p.t - seconds } : p));
+      for (const lane of autoLanes()) {
+        const all = lane.points || [];
+        lane.points = all.filter((p) => p.t < at - EPS || p.t >= b - EPS).map((p) => (p.t >= b - EPS ? { ...p, t: p.t - seconds } : p));
+        // Overnight 30 Nov (arrange fuzz): a line whose every point sat inside the cut time was left with NO points (an empty line
+        // that draws and plays as nothing). It keeps its last value as one point where the gap was. KT2_DELTIME_EMPTY_OLD = as before.
+        if (!lane.points.length && all.length && !window.KT2_DELTIME_EMPTY_OLD) { const last = [...all].sort((x, y) => x.t - y.t).pop(); lane.points = [{ ...last, t: at }]; }
+      }
       // A section that started inside the gap now starts where the gap was; of two at the
       // same place the later one wins (it's the part that was playing at the end of the gap).
       const secs = (S.sections || []).map((x) => ({ ...x, start: x.start >= b - EPS ? x.start - seconds : x.start > at ? at : x.start }));

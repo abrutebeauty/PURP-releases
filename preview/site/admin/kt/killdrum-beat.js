@@ -1447,9 +1447,22 @@
       save(false);
     }, 600);
 
+    // KD-10: the clip got longer or shorter from outside (chat, the clip's edge) while this is open: the beat follows it
+    // (it used to show the old length until Undo, Redo or reopening). KD_LENWATCH_OFF = old.
+    const lenWatch = setInterval(() => {
+      if (dead) { clearInterval(lenWatch); return; }
+      if (window.KD_LENWATCH_OFF || pv || local || !loaded || saveT || !clip || !lenFollow() || typeof ui === "undefined" || !ui.state) return;
+      const me = ui.state.tracks.flatMap((t) => t.clips || []).find((c) => (c.plugins || []).some((p) => p.id === pid));
+      if (me && Number.isFinite(me.beats) && me.beats > 0 && Math.abs(me.beats - (clip.beats || 0)) > 1e-6 && Math.round(me.beats / 4) !== S.bars) load();
+    }, 600);
+
     // ---------------------------------------------------------------- state helpers
     function changed(slot, undo) { paintTrack(slot); save(undo); }
     function ringChanged(slot, undo) { changed(slot, undo); if (slot === sel) { renderCells(); renderPick(); } }
+    // KD-11: HUMANISE jitter is seeded and baked into the clip's notes. Reading those notes back (Undo, Redo, reopen) used to take the
+    // jittered velocities as the pattern, so it never came back exactly. The beat now saves a signature of the notes it wrote;
+    // when the clip's notes still match it, the saved clean pattern is used. KD_NSIG_OFF = old.
+    const noteSig = (ns) => { let h = 0, n = 0; for (const q of ns || []) { n++; h = (h * 31 + (q.pitch | 0) * 7 + Math.round((q.start || 0) * 1000) * 13 + (q.velocity | 0) * 17 + (q.line | 0) * 19 + Math.round((q.tune || 0) * 100)) % 2147483647; } return n + ":" + h; };
     function save(undo) {
       if (pv) { pv.saveWanted = true; pv.saveUndo = pv.saveUndo || !!undo; return; }   // previewing: nothing reaches the project until COMMIT
       saveUndo = saveUndo || !!undo; clearTimeout(saveT);
@@ -1458,6 +1471,7 @@
         const u = saveUndo; saveUndo = false; if (local || dead) return;
         syncCur();
         let notes = []; try { notes = chainNotes(); } catch (e) { console.error(e); }
+        S.nsig = noteSig(notes);
         if (soloOn) B("killDrumSolo", soloArgs(false));
         // every BAR's own notes too: a pattern on the timeline can play just one BAR (KT2_KD_CLIPBAR_OFF = old)
         let bars = null; if (!window.KT2_KD_CLIPBAR_OFF) try { bars = Object.fromEntries(S.vers.map((v) => [v.id, barNotes(v, 4 * (v.bars || 1))])); } catch (e) { bars = null; }
@@ -1901,17 +1915,18 @@
       const p = S.pads[slot]; p.layerMode = mode; const e = ctx.getKit(), kp = kpOf(e, slot); if (kp.layers) kp.layerMode = mode;
       kitE = e; ctx.setKit(e, true); renderDetail(); save(true); ctx.say(mode === "turns" ? `${LABEL[slot]} sounds take turns.` : `${LABEL[slot]} sounds play together.`);
     }
-    function setBars(n) { if (S.bars === n) return; S.bars = n; page = 0; scrollA = 0; if (n > 2 && S.view !== "rows" && !window.KD_BARS_RING) setView("rows"); for (const s of SLOTS) S.pads[s].steps = fit(S.pads[s].steps, n); S.lines = copyLines(S.lines, n); buildRing(); renderBar(); syncCur(); renderChain(); growClip(n).then(() => save(true)); ctx.say(n > 1 ? `${n} bars, ${16 * n} steps.` : "One bar."); }
+    function setBars(n) { if (S.bars === n) return; S.bars = n; page = 0; scrollA = 0; if (n > 2 && S.view !== "rows" && !window.KD_BARS_RING) setView("rows"); for (const s of SLOTS) S.pads[s].steps = fit(S.pads[s].steps, n); S.lines = copyLines(S.lines, n); buildRing(); renderBar(); syncCur(); renderChain(); growClip(n).then((moved) => save(!moved || !!window.KD_BARS_ONE_UNDO_OFF)); ctx.say(n > 1 ? `${n} bars, ${16 * n} steps.` : "One bar."); }
     // A beat longer than its drum clip (128 steps in a 4-bar clip) had its last bars cut off in the song:
     // the clip grows to the beat's length (bug check, 7 Nov). KD_BARS_NO_GROW = true: the clip stays as it is.
     async function growClip(n) {
       if (window.KD_BARS_NO_GROW || local || !clip || !clip.clipLength) return;
       const bar = 240 / (clip.bpm || 120), want = n * bar;
-      if (clip.clipLength >= want - 1e-3) return;
+      // KD-05: while the beat's length follows the clip, a shorter beat shortens the clip too. Before, steps(32) in an 8-bar clip showed 2 bars until the next reload, undo or redo, which read the clip's 8 bars again. KD_BARS_SHRINK_OFF = old.
+      if (clip.clipLength >= want - 1e-3 && !(clip.clipLength > want + 1e-3 && lenFollow() && !window.KD_BARS_SHRINK_OFF)) return;
       const U = typeof ui !== "undefined" ? ui : window.ui, me = U && U.state && U.state.tracks.flatMap((t) => t.clips || []).find((c) => (c.plugins || []).some((p) => p.id === pid));
       if (!me) return;
       const ok = await B("setClipBounds", { clipId: me.id, start: me.start, length: want });
-      if (ok && !ok.error) { clip.clipLength = want; clip.beats = n * 4; }
+      if (ok && !ok.error) { clip.clipLength = want; clip.beats = n * 4; return true; }   // KD-05: the clip resize already made the undo step; the beat save joins it (KD_BARS_ONE_UNDO_OFF = two steps)
     }
     function setGenre(id) { S.genre = id; renderBar(); rollAll(false, true); }
     async function stopAll() {
@@ -2557,7 +2572,8 @@
         clip = { clipStart: r.clipStart || 0, clipLength: r.clipLength || 0, beats: r.beats || 4, bpm: r.bpm || 120 };
         await fetchCtx();
         const b = r.beat;
-        if (b && b.pads) { S.genre = b.genre || S.genre; S.bars = normBars(b.bars); S.swing = +b.swing || 0; S.humanize = +b.humanize || 0; S.xp = clamp(+b.xp || 0, 0, 1); S.cx = b.cx == null ? 0.5 : clamp(+b.cx || 0, 0, 1); S.sub808 = /^(auto|on|off)$/.test(b.sub808) ? b.sub808 : "auto"; S.rhythm = b.rhythm && RB() && RB().byId(b.rhythm) ? b.rhythm : null; S.rhythmLock = !!b.rhythmLock && !!S.rhythm; S.rhythmHist = Array.isArray(b.rhythmHist) ? b.rhythmHist.slice(-40) : []; S.seed = b.seed || S.seed; if (b.view) S.view = b.view; S.playAll = !!b.playAll;
+        if (b && b.pads) { if (!window.KD_MEL_LOAD_OFF) S.mel = b.mel && typeof b.mel === "object" ? JSON.parse(JSON.stringify(b.mel)) : {};   // KD-09: Undo/Redo or reopening forgot which pads follow the key, so the stale marks shifted the notes again (KD_MEL_LOAD_OFF = old)
+          S.genre = b.genre || S.genre; S.bars = normBars(b.bars); S.swing = +b.swing || 0; S.humanize = +b.humanize || 0; S.xp = clamp(+b.xp || 0, 0, 1); S.cx = b.cx == null ? 0.5 : clamp(+b.cx || 0, 0, 1); S.sub808 = /^(auto|on|off)$/.test(b.sub808) ? b.sub808 : "auto"; S.rhythm = b.rhythm && RB() && RB().byId(b.rhythm) ? b.rhythm : null; S.rhythmLock = !!b.rhythmLock && !!S.rhythm; S.rhythmHist = Array.isArray(b.rhythmHist) ? b.rhythmHist.slice(-40) : []; S.seed = b.seed || S.seed; if (b.view) S.view = b.view; S.playAll = !!b.playAll;
           for (const s of SLOTS) { const q = b.pads[s] || {}; S.pads[s].lock = { sound: !!(q.lock && q.lock.sound), pattern: !!(q.lock && q.lock.pattern) }; S.pads[s].layers = clamp(q.layers || 1, 1, 4); if (q.layerMode) S.pads[s].layerMode = q.layerMode; S.pads[s].mute = !!q.mute; S.pads[s].solo = !!q.solo; S.pads[s].offgrid = !!q.offgrid; } S.offgrid = !!b.offgrid; }
         const multi = b && Array.isArray(b.vers) && b.vers.length && (b.vers.length > 1 || (b.chain || []).length > 1);
         if (b && Array.isArray(b.vers) && b.vers.length) { S.vers = JSON.parse(JSON.stringify(b.vers)); S.cur = !window.KT2_KD_CLIPBAR_OFF && r.kdBar && b.vers.some((v) => v.id === r.kdBar) ? r.kdBar : b.cur; S.chain = Array.isArray(b.chain) ? b.chain.slice() : []; } else { S.vers = null; }
@@ -2565,7 +2581,8 @@
         if (multi) { const v = curV(); S.bars = v.bars || S.bars; }
         else if (lenFollow() && clip.clipLength) { S.bars = clipBars(); if (S.bars > 2 && S.view !== "rows" && !window.KD_BARS_RING) S.view = "rows"; }
         if (!(b && b.song && b.song.bars === S.bars)) S.song = null; else S.song = b.song;
-        let pads = {}; try { pads = multi ? curV().pads || {} : P().fromNotes((r.notes || []).filter((n) => !n.line), { bars: S.bars, noteOf: NOTE_OF }) || {}; } catch (e) { console.error(e); }
+        const sigOk = !window.KD_NSIG_OFF && b && b.nsig && !multi && curV() && curV().pads && Object.keys(curV().pads).length && noteSig(r.notes) === b.nsig;
+        let pads = {}; try { pads = multi || sigOk ? curV().pads || {} : P().fromNotes((r.notes || []).filter((n) => !n.line), { bars: S.bars, noteOf: NOTE_OF }) || {}; } catch (e) { console.error(e); }
         S.lines = copyLines(multi ? curV().lines : b && b.lines, S.bars);
         let any = false; for (const s of SLOTS) {
           const kept = !multi && !audible(s) && b && b.pads && b.pads[s] && Array.isArray(b.pads[s].steps) ? b.pads[s].steps : null;

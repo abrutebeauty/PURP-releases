@@ -65,7 +65,29 @@ function autoColors(tracks) {
     if (!byKey.has(k)) byKey.set(k, LANE_COLORS[byKey.size % LANE_COLORS.length]);
     out.set(t.id, byKey.get(k));
   }
+  // KILLTOY 2 (Eman, 30 Nov: "the previous sample changed colour, the new one got the hi-hat's colour"): the
+  // colour above comes from a lane's PLACE in the list, so a sound dropped on a row between two others (its
+  // lane goes in the middle of the list), a deleted lane or a renamed one handed every lane after it the next
+  // lane's colour. A lane now keeps the colour it was born with (t.auto, stampAutoColors below).
+  if (!window.KT2_AUTOCOLOR_OLD) for (const t of tracks) if (t.auto && out.has(t.id)) out.set(t.id, t.auto);
   return out;
+}
+// Gives every lane that has none yet its own automatic colour, once, and it never changes after that.
+// A song from before this (no lane has one) gets exactly the colours it shows today. A new lane takes the
+// colour of a lane holding the same thing (hats / hi-hats, "Lead 2"), else the colour used least so far.
+// Called by the browser backend each time the song changes, so it is saved and undone with the song.
+function stampAutoColors(tracks) {
+  if (window.KT2_AUTOCOLOR_OLD || !document.documentElement.classList.contains("kt2")) return;
+  const lanes = tracks.filter((t) => t.kind !== "beat" && t.kind !== "master");
+  if (lanes.every((t) => t.auto)) return;
+  if (lanes.every((t) => !t.auto)) { const m = autoColors(lanes); for (const t of lanes) t.auto = m.get(t.id); return; }
+  for (const t of lanes) {
+    if (t.auto) continue;
+    const k = colorKey(t), same = lanes.find((x) => x.auto && colorKey(x) === k);
+    if (same) { t.auto = same.auto; continue; }
+    const used = LANE_COLORS.map((c) => lanes.filter((x) => (x.auto || "").toLowerCase() === c.toLowerCase()).length);
+    t.auto = LANE_COLORS[used.indexOf(Math.min(...used))];
+  }
 }
 // KILLTOY 2: a lane colour from an old song in a colour that's out now (yellow, orange, red) shows in the allowed one next to it
 const laneTint = (c) => (window.KT2 && KT2.noYellow ? KT2.noYellow(c) : c);
@@ -247,7 +269,7 @@ const dragRowAt = (cy, ok, prev) => {
   if (!rows.length) return null;
   if (prev) {
     const p = rows.find((x) => x.r === prev);
-    if (p) { const pad = Math.min(10, (p.b - p.a) * 0.2); if (cy >= p.a - pad && cy < p.b + pad) return prev; }
+    if (p) { const pad = window.KT2_DRAG_PAD_OLD ? Math.min(10, (p.b - p.a) * 0.2) : Math.min(4, (p.b - p.a) * 0.1); if (cy >= p.a - pad && cy < p.b + pad) return prev; }   // 4 px: the pointer's own row decides, like Ableton (it stuck up to 10 px into the next row)
   }
   let best = null, bd = Infinity;
   for (const x of rows) { const d = cy < x.a ? x.a - cy : cy >= x.b ? cy - x.b + 1e-3 : 0; if (d < bd) { bd = d; best = x.r; } }
@@ -328,10 +350,27 @@ function reLanes(was, now, selWas, selNow) {
     todo.push([t, lane]);
   }
   if (!todo.length) return false;
-  for (const [t, lane] of todo) {
-    const color = colorOf(t);
-    lane.querySelectorAll(":scope > .clip").forEach((n) => n.remove());
-    for (const c of t.clips) lane.append(renderClip(c, t, color));
+  // KILLTOY 2 free rows (Eman, 30 Nov: "it copied the hi-hat into that track randomly", "the hi-hat layer
+  // disappeared"): a pattern can show on ANOTHER lane's row (c.row), so a row's patterns are not the same as
+  // its lane's patterns. Emptying "this lane's row" threw away other lanes' patterns sitting on it (they were
+  // gone until something else redrew the whole song), and left this lane's own patterns that sit on other rows
+  // where they were, with a second box drawn for them (the copy that wasn't one). Now the changed lanes'
+  // patterns are taken away BY ID wherever they sit, and nothing else is touched. KT2_RELANES_OLD = old.
+  if (window.KT2_RELANES_OLD) {
+    for (const [t, lane] of todo) {
+      const color = colorOf(t);
+      lane.querySelectorAll(":scope > .clip").forEach((n) => n.remove());
+      for (const c of t.clips) lane.append(renderClip(c, t, color));
+    }
+  } else {
+    const ids = new Set();
+    for (let i = 0; i < tracks.length; i++) {
+      if (was.clips[i] === now.clips[i]) continue;
+      try { for (const x of JSON.parse(was.clips[i])) ids.add(String(x[0])); } catch (e) { return false; }
+      for (const c of tracks[i].clips) ids.add(String(c.id));
+    }
+    document.querySelectorAll("#rows .clip[data-clip-id]").forEach((n) => { if (ids.has(n.dataset.clipId)) n.remove(); });
+    for (const [t, lane] of todo) { const color = colorOf(t); for (const c of t.clips) lane.append(renderClip(c, t, color)); }
   }
   const done = new Set(todo.map(([t]) => t.id));
   // a selection change in the lanes that stayed is drawn the same way as a plain pick
@@ -670,7 +709,7 @@ function renderTimeline() {
       if (isInst && e.detail === 2) {
         const start = Math.floor(toSec(e.offsetX) / secPerBar() + 1e-6) * secPerBar();
         run("newMidiClip", { trackId: t.id, start, bars: NEW_PATTERN_BARS() }).then((r) => {
-          if (r && r.ok) { ui.selectedClip = r.clipId; ui.openRollFor = r.clipId; render(); }
+          if (r && r.ok) { ui.selectedClip = r.clipId; pickOnly(); ui.openRollFor = r.clipId; render(); }
         });
         return;
       }
@@ -1938,6 +1977,10 @@ function trimDrag(e, c, side, node) {
       node.style.overflow = "";
       return;
     }
+    // the edge was pulled from where the clip WAS at the press: if the song changed under the pull (an undo, a sound
+    // landing), the pull is dropped instead of writing old numbers over the new song. KT2_TRIM_STALE_OLD = old.
+    const k = window.KT2_TRIM_STALE_OLD ? c : findClip(c.id);
+    if (!k || Math.abs(k.start - c.start) > 1e-6 || Math.abs(k.length - c.length) > 1e-6) { ui.laneSig = ""; render(); return; }
     run("setClipBounds", { clipId: c.id, start, length });
   });
 }
@@ -3171,6 +3214,7 @@ async function openPluginWindow(p) {
   const r = await run("openPlugin", { pluginId: p.id });
   if (r && r.toyTune && window.KT2ToyTune) return KT2ToyTune.open(p);   // TOYTUNE (ui/kt2-toytune.js, 16 Nov)
   if (r && r.toyVox && window.KT2ToyVox) return KT2ToyVox.open(p);   // TOY VOX (ui/kt2-toyvox.js, 24 Nov)
+  if (r && r.toyMachine4 && window.TM4UI) return TM4UI.open(p);   // TOY MACHINE V4 (playground/tm4-ui.js, 30 Nov)
   if (r && r.toyMachine3 && window.openToyMachine3) return openToyMachine3(p);   // TOY MACHINE V3 (playground/tm3-web.js, 27 Nov)
   if (r && r.toyMachine2 && window.openToyMachine2) return openToyMachine2(p);   // TOY MACHINE V2 (ui/tm2-window.js, 26 Nov)
   if (r && r.toyGtr && window.openToyGtr) return openToyGtr(p);   // TOY GTR (ui/toygtr.js, 13 Nov)
@@ -3627,6 +3671,29 @@ function showMenu(anchor, items, opts = {}) {
 
 // where the last press was: a menu whose button was re-drawn away opens there instead of the corner
 document.addEventListener("pointerdown", (e) => { ui.lastPointer = { x: e.clientX, y: e.clientY }; }, true);
+// LOST RELEASE WATCHDOG (30 Nov). Every drag in the app (trim, fade, volume, the box select, the marker, song parts...)
+// starts on a press and ends on the release it hears on the window. A release the page never hears (the button let go
+// outside the window, over another app, during a system dialog) left that drag ALIVE: it kept following the mouse with
+// no button down, and the next press somewhere else dragged the old thing along with the new one. Now the first mouse
+// move that arrives with no button down, or the window losing focus, sends the missing release (at the last spot the
+// hand was seen with the button down), so every such drag ends there. The grid's own drag (gridDragStart) looks after
+// itself. KT2_LOST_UP_OLD = no watchdog.
+{
+  let down = false, last = null;
+  window.addEventListener("mousedown", (e) => { if (e.isTrusted && e.button === 0) { down = true; last = e; } }, true);
+  window.addEventListener("mouseup", (e) => { if (e.isTrusted && e.button === 0) down = false; }, true);
+  const heal = () => {
+    if (!down) return;
+    down = false;
+    if (window.KT2_LOST_UP_OLD || (typeof gridGesture !== "undefined" && gridGesture)) return;
+    const o = { bubbles: true, cancelable: true, view: window, clientX: last ? last.clientX : 0, clientY: last ? last.clientY : 0, button: 0, buttons: 0 };
+    const at = document.body || document.documentElement;
+    try { at.dispatchEvent(new PointerEvent("pointerup", { ...o, pointerId: 1, pointerType: "mouse", isPrimary: true })); } catch (err) { /* fine */ }
+    at.dispatchEvent(new MouseEvent("mouseup", o));
+  };
+  window.addEventListener("mousemove", (e) => { if (!e.isTrusted || !down) return; if (e.buttons === 0) heal(); else last = e; }, true);
+  window.addEventListener("blur", heal);
+}
 function placePop(anchor, above) {
   const pop = $("pop");
   pop.classList.remove("source", "var-box");
@@ -3778,7 +3845,7 @@ async function showInstrumentMenu(anchor, track) {
                            if (/toy drums|killdrum/i.test(p.name)) { // a 4-bar clip with a starter beat, open in the piano roll
                              const pos = (ui.transport && ui.transport.position) || 0;
                              return run("newMidiClip", { trackId: r.trackId, start: Math.floor(pos / secPerBar() + 1e-6) * secPerBar(), bars: NEW_PATTERN_BARS() })
-                               .then((c) => { if (c && c.ok) { ui.selectedClip = c.clipId; ui.openRollFor = c.clipId; render(); } });
+                               .then((c) => { if (c && c.ok) { ui.selectedClip = c.clipId; pickOnly(); ui.openRollFor = c.clipId; render(); } });
                            }
                            toast("Instrument lane added. Double-click it to draw notes, or play your MIDI keyboard.");
                          }),
@@ -4307,7 +4374,7 @@ function busLinksView(r, members, fromBox) {
     const meta = el("div", "k2bl-meta", (r.mode || "send") === "group" ? t.clips.length + " clip" + (t.clips.length === 1 ? "" : "s") : Math.round(amt * 100) + "% \u00b7 " + t.clips.length + " clip" + (t.clips.length === 1 ? "" : "s"));
     const out = el("button", "k2bl-out", "\u00d7"); out.title = "Take it out of " + r.name;
     out.onclick = (e) => { e.stopPropagation(); run("setBusMember", { trackId: t.id, id: r.id, on: false }); tile.classList.add("gone"); };
-    tile.onclick = (e) => { e.stopPropagation(); close(); if (t.clips[0]) { ui.selectedClip = t.clips[0].id; render(); } };
+    tile.onclick = (e) => { e.stopPropagation(); close(); if (t.clips[0]) { ui.selectedClip = t.clips[0].id; pickOnly(); render(); } };
     tile.append(nm, meta, strip, out);
     field.append(tile);
     return [t, tile];
@@ -4486,6 +4553,14 @@ function updateMeter(db) {
 
 // ---------------------------------------------------------------------------
 // Clip interaction: select, drag to move (snaps to 1/16, hold Alt for free), scissors
+// A pattern that was just made (a sound dropped in, a new pattern, a pasted one) becomes THE pick. Before 30 Nov
+// it joined whatever was picked already (the status said "2 clips selected"), so the next drag of that new sound
+// dragged the old picks along: Eman moved a snare and his hi-hat layer went with it, onto another row or under
+// another pattern. KT2_PICK_KEEP_OLD = old.
+function pickOnly() { if (!window.KT2_PICK_KEEP_OLD) ui.extraClips.clear(); }
+// A sound that has just landed becomes the pick, but never in the middle of a drag: the hand is holding something
+// else (a sound dropped from a pack can take a moment to load, and by then another pattern is being moved).
+function pickNew(id) { if (!(gridGesture && gridGesture.moved)) { ui.selectedClip = id; pickOnly(); } render(); }
 function selectClip(id) {
   ui.selectedClip = id;
   ui.extraClips.clear();
@@ -4552,6 +4627,17 @@ function onClipMouseDown(e, c, t, node) {
   }
 
   if (ui.cutMode) {
+    // Stress test 30 Nov: a compound is drawn as ONE block over the lead clip, as wide as the whole compound, so the cut
+    // time was measured from the lead clip and landed outside it ("Put the playhead inside the clip", nothing cut). Now
+    // the time is measured on the block, and the member clip that is under that time gets the cut; none there = a clear
+    // message. KT2_CUT_CMP_OLD = old.
+    if (c.cmp && !window.KT2_CUT_CMP_OLD && window.KT2Compound && KT2Compound.groupOf && !KT2Compound.openInst) {
+      const g = KT2Compound.groupOf(c.id), at = toSec(parseFloat(node.style.left) || 0) + toSec(offsetX);
+      const hit = g && g.members.map((x) => x.c).filter((m) => at > m.start + 1e-3 && at < m.start + m.length - 1e-3).sort((a, b) => (b.track === c.track) - (a.track === c.track))[0];
+      if (!hit) { toast("Double-click the compound to open it, then cut inside it."); return; }
+      run("splitClip", { clipId: hit.id, time: cutTime(hit, toX(at - hit.start), e) });
+      return;
+    }
     run("splitClip", { clipId: c.id, time: cutTime(c, offsetX, e) });
     return;
   }
@@ -4568,6 +4654,10 @@ function onClipMouseDown(e, c, t, node) {
     document.querySelectorAll(".clip").forEach((n) => n.classList.toggle("selected", n.dataset.clipId === c.id));
     renderRack();
   }
+
+  // GRID DRAG (30 Nov): on the PLAYGROUND grid the drag below is replaced by gridDragStart (one source of truth, one
+  // command). KT2_GRID_DRAG_OLD = the old drag below, for everything.
+  if (!window.KT2_GRID_DRAG_OLD && !juce && window.purpGridFacts && window.KT2 && KT2.freeRows && KT2.freeRows()) return gridDragStart(e, c, t, node, { group, wasOnly });
 
   const startX = e.clientX;
   const startY = e.clientY;
@@ -4770,7 +4860,7 @@ function onClipMouseDown(e, c, t, node) {
     if (cancelled) { ui.laneSig = ""; render(); return; }
     // the row-follow lift (translateY) is only for the drag: once the move is in, every dragged clip sits in its
     // new row with no offset left over (Eman, 6 Nov 23:30: a fast drag up left the pattern floating above the grid)
-    const unLift = () => { for (const id of [c.id, ...(group || []).map((g) => g.id)]) { const n = document.querySelector(`.clip[data-clip-id="${id}"]`); if (n) { n.style.transform = ""; n.style.zIndex = ""; } } };
+    const unLift = () => { for (const id of [c.id, ...(group || []).map((g) => g.id)]) { const n = document.querySelector(`.clip[data-clip-id="${id}"]`); if (n) { n.style.transform = ""; n.style.zIndex = ""; if (!window.KT2_DRAG_CLASS_OLD) n.classList.remove("dragging", "k2-copying", "k2-glide"); } } };   // Stress test 30 Nov: a drop onto a new row, or back onto the same spot, left the clip drawn as still being dragged (yellow outline, lifted) until the next full redraw. KT2_DRAG_CLASS_OLD = old
     const fin = (pr) => Promise.resolve(pr).finally(() => { unLift(); requestAnimationFrame(unLift); });
     let start = lastStart != null ? lastStart : c.start + (ev.clientX - startX + scrollDx()) / ui.pxPerSec;   // where it was shown
     if (window.KT2Juice && lastShown != null && !ui.snapOff) start = snapGrid(lastShown);   // the spot nearest to where you saw it
@@ -4779,12 +4869,25 @@ function onClipMouseDown(e, c, t, node) {
     if (ev.altKey && t.kind !== "beat") {
       const src = group || [c], d = Math.max(0, start) - c.start;
       const to = !group && targetRow ? targetRow.dataset.trackId : null, toNew = !group && targetRow && targetRow.classList.contains("k2-ghost");
+      const dg = window.KT2_ALTCOPY_UNDO_OLD ? {} : { drag: true };   // Stress test 30 Nov: copy + place = ONE Cmd+Z (the place steps join the copy's undo step)
       return fin(run("duplicateClips", { clipIds: src.map((g) => g.id) }).then((r) => {
         if (!r || !r.clipIds || !r.clipIds.length) return;
         const pick = () => { ui.selectedClip = r.clipIds[0]; ui.extraClips = new Set(r.clipIds.slice(1)); render(); };
         // each copy sits right after its original: original start = copy start - length
-        const moves = r.clipIds.map((id) => { const k = findClip(id); return k && { clipId: id, start: Math.max(0, k.start - k.length + d) }; }).filter(Boolean);
-        if (toNew && moves.length === 1) return run("moveClipToNewLane", { clipId: moves[0].clipId, start: moves[0].start, ...(window.KT2 && KT2.ghostSpot ? KT2.ghostSpot(targetRow) : {}) }).then(pick);
+        // Stress test 30 Nov: duplicateClips answers in lane order, not in the order the clips were picked, so a copy
+        // is matched to its OWN original (same lane; same length starting where the original ends; a compound's copy
+        // has the same compound clip number). A compound's copy sits a whole compound-width after its original, not
+        // one clip-width, so the old "copy start - length" put its clips at uneven places: the compound then took that
+        // as an edit inside the compound and moved the ORIGINAL too. Every copy now lands at original start + the drag.
+        // KT2_ALTCOPY_ORDER_OLD = the old index match and "copy start - length".
+        const left = src.map((g) => findClip(g.id) || g), origs = new Map();
+        for (const [i, id] of r.clipIds.entries()) {
+          const k = findClip(id); if (!k) continue;
+          const j = left.findIndex((o) => o.track.id === k.track.id && (o.cmp && k.cmp ? o.cmp.def === k.cmp.def && o.cmp.idx === k.cmp.idx && o.cmp.inst !== k.cmp.inst : Math.abs(o.length - k.length) < 1e-6 && Math.abs(o.start + o.length - k.start) < 1e-6));
+          origs.set(id, j < 0 ? src[i] || src[0] : left.splice(j, 1)[0]);
+        }
+        const moves = r.clipIds.map((id) => { const k = findClip(id); if (!k) return null; const o = origs.get(id); return { clipId: id, start: Math.max(0, window.KT2_ALTCOPY_ORDER_OLD || !o ? k.start - k.length + d : o.start + d) }; }).filter(Boolean);
+        if (toNew && moves.length === 1) return run("moveClipToNewLane", { ...dg, clipId: moves[0].clipId, start: moves[0].start, ...(window.KT2 && KT2.ghostSpot ? KT2.ghostSpot(targetRow) : {}) }).then(pick);
         // KILLTOY 2: a copy only changes the row it shows on. It stays the same pattern with the same
         // sound and colour, never a different channel (Eman, 4 Nov: Alt-drag turned the copy purple)
         if (window.KT2 && KT2.freeRows && KT2.freeRows()) {
@@ -4794,10 +4897,11 @@ function onClipMouseDown(e, c, t, node) {
             const tr = groupRows && hr ? groupRowList[groupRowList.indexOf(hr) + groupRows] : hr;
             return (tr && tr.dataset.trackId) || g.row || g.track.id;
           };
-          return run("setClipRow", { moves: moves.map((m, i) => ({ ...m, row: rowOf(src[i] || src[0], i) })) }).then(pick);
+          const origOf = (id, i) => window.KT2_ALTCOPY_ORDER_OLD ? src[i] || src[0] : origs.get(id) || src[i] || src[0];
+          return run("setClipRow", { ...dg, moves: moves.map((m, i) => ({ ...m, row: rowOf(origOf(m.clipId, i), i) })) }).then(pick);
         }
-        if (to && moves.length === 1) return run("moveClip", { clipId: moves[0].clipId, start: moves[0].start, trackId: to }).then(pick);
-        return run("moveClips", { moves }).then(pick);
+        if (to && moves.length === 1) return run("moveClip", { ...dg, clipId: moves[0].clipId, start: moves[0].start, trackId: to }).then(pick);
+        return run("moveClips", { ...dg, moves }).then(pick);
       }));
     }
     if (group) {
@@ -4815,15 +4919,18 @@ function onClipMouseDown(e, c, t, node) {
         // the ones on lane rows first, then each empty row (top to bottom) gets a new lane from its first clip and
         // the others show on it; one undo step (later steps drag: true). Each new lane uses up its empty row, so the
         // rows below it in the same gap count from there.
-        return fin((async () => {
+        const go = async () => {
           let first = true;
           const step = (cmd, a) => { const r = run(cmd, first ? a : { ...a, drag: true }); first = false; return r; };
+          const order = [...ghostTo.keys()].sort((x, y) => (x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+          // read where every empty row is BEFORE the first step redraws the grid (the second row used to lose its
+          // place and the clip landed on row 0). KT2_GHOST_SPOT_OLD = read each one after the one above is made.
+          const spots = new Map(order.map((gr) => [gr, window.KT2 && KT2.ghostSpot ? KT2.ghostSpot(gr) : {}]));
           const plain = moves.filter((m) => !m.ghost);
           if (plain.length) await step("setClipRow", { moves: plain });
           const used = new Map();
-          const order = [...ghostTo.keys()].sort((x, y) => (x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
           for (const gr of order) {
-            const spot = window.KT2 && KT2.ghostSpot ? KT2.ghostSpot(gr) : {}, key = spot.before || "";
+            const spot = window.KT2_GHOST_SPOT_OLD ? (window.KT2 && KT2.ghostSpot ? KT2.ghostSpot(gr) : {}) : spots.get(gr), key = spot.before || "";
             const gi = +gr.dataset.gapI || 0, sh = used.get(key) || 0;
             used.set(key, gi + 1);
             const [m0, ...rest] = ghostTo.get(gr);
@@ -4831,7 +4938,8 @@ function onClipMouseDown(e, c, t, node) {
             const nid = r && r.trackId;
             if (rest.length) await step("setClipRow", { moves: rest.map((m) => ({ clipId: m.clipId, start: m.start, row: nid || m.row })) });
           }
-        })());
+        };
+        return fin(window.KT2CmpWhole ? KT2CmpWhole(group.map((g) => g.id), go) : go());
       }
       return fin(run("moveClips", { moves: group.map((g) => ({ clipId: g.id, start: Math.max(0, g.start + d), trackId: g.track.id })) }));
     }
@@ -4855,6 +4963,267 @@ function onClipMouseDown(e, c, t, node) {
   window.addEventListener("mousemove", onMove);
   window.addEventListener("mouseup", onUp);
   window.addEventListener("keydown", onKey, true);
+}
+
+// ---------------------------------------------------------------------------
+// GRID DRAG (Eman 30 Nov: "nothing should ever duplicate when just moving, or move somewhere else, or rows changing").
+// The old drag above remembered THINGS FROM THE SCREEN from one mouse event to the next: the clip's box, the row boxes,
+// how far the view had scrolled, pixels moved since the press. Whenever the grid was drawn again in between (a sound
+// finishing loading, an undo, a zoom, a scroll) those were boxes that no longer existed, and the drop was worked out
+// from them: a wrong row, a wrong time, a group landing rows away. Its drop was also a chain of commands.
+// This drag keeps only FACTS:
+//   - which patterns are dragged (ids), and where the song had them at the press,
+//   - how far the hand is from the press, in song time and in whole rows.
+// Both are read fresh from the live grid at every mouse event and again at the drop, so a redraw, scroll or zoom in
+// the middle changes nothing. If the song itself changed under the drag (an undo, another edit), the drag lets go and
+// nothing moves. There is exactly ONE drag at a time: a new press, a lost mouse button, the window losing focus or a
+// right-click ends the one before. The drop is ONE command (gridDrop, playground.js) that checks the grid rules and
+// takes itself back if one is broken. Afterwards gridAudit() compares what is drawn with the song.
+let gridGesture = null;
+const gridRows = () => [...document.querySelectorAll("#rows > .row")].filter((r) => r.offsetParent && !r.classList.contains("master"));
+const gridHost = (k) => (k.row && k.row !== k.track.id && ui.state.tracks.some((x) => x.id === k.row) ? k.row : k.track.id);
+const gridNode = (id) => document.querySelector('#rows .clip[data-clip-id="' + CSS.escape(String(id)) + '"]');
+function gridDragStart(e, c0, t0, node0, o) {
+  if (gridGesture) gridGesture.stop("a new press");
+  const lead = c0.id;
+  const ids = (o.group ? o.group.map((g) => g.id) : [lead]).filter((id, i, a) => a.indexOf(id) === i);
+  // where the song has every dragged pattern right now, and where its box sits in time (a compound's block starts
+  // at the compound's start, not at its first clip's)
+  const orig = new Map();
+  for (const id of ids) {
+    const k = findClip(id), n = gridNode(id);
+    if (!k || k.track.kind === "beat") continue;
+    const left = n ? parseFloat(n.style.left) : NaN;
+    orig.set(id, { start: k.start, host: gridHost(k), boxT: isFinite(left) ? left / ui.pxPerSec : k.start });
+  }
+  if (!orig.has(lead)) return;
+  const list = [...orig.keys()], multi = list.length > 1;
+  const leadStart = orig.get(lead).start, minStart = Math.min(...list.map((id) => orig.get(id).start));
+  const laneLeft = () => { const r = gridRows()[0], l = r && r.querySelector(":scope > .lane"); return l ? l.getBoundingClientRect().left : 0; };
+  const timeAt = (x) => (x - laneLeft()) / ui.pxPerSec;
+  const grabDt = timeAt(e.clientX) - leadStart;                      // song time between the hand and the pattern's start
+  const gr = node0.getBoundingClientRect(), grabOff = e.clientY - gr.top - gr.height / 2;   // the row is the one under the clip's MIDDLE (B1, 7 Nov)
+  const pressX = e.clientX, pressY = e.clientY;
+  const okRow = (r) => !!r && r.dataset.kind !== "beat";
+  // a dragged pattern's own row, among the rows drawn right now
+  const homeIdx = (rows, id) => { const q = orig.get(id); let i = rows.findIndex((r) => r.dataset.trackId === q.host); if (i < 0) { const n = gridNode(id); i = n ? rows.indexOf(n.closest(".row")) : -1; } return i; };
+  let moved = false, done = false, lastEv = e, dr = 0, shown = leadStart, raw = leadStart, freeKey = false;
+  let lastX = null, dir = 0, still = 0, glideM = 1, lastGlideX = null, lastJ = leadStart, lastDr = 0, edger = null, guide = null, ghosts = null;
+  const guides = new Map();
+  const spd = speedMeter(); spd.feed(e);
+  const juiceStep = (at) => { if (!window.KT2Juice || at == null || Math.abs(at - lastJ) < 1e-6) return; KT2Juice.step("move", Math.sign(at - lastJ)); lastJ = at; };
+
+  // ---- the two facts, from the live grid
+  const rawAt = (ev) => Math.max(leadStart - minStart, timeAt(ev.clientX) - grabDt);   // the earliest pattern stops at 0:00, the rest keep their spacing
+  const rowsAt = (ev, rows) => {
+    const hi = homeIdx(rows, lead);
+    if (hi < 0) return 0;
+    const prev = rows[hi + dr] || null;
+    const under = rows.indexOf(dragRowAt(ev.clientY - grabOff, (r) => rows.includes(r), prev));
+    let d = under >= 0 ? under - hi : 0;
+    const fits = (d) => list.every((id) => { const i = homeIdx(rows, id); return i >= 0 && okRow(rows[i + d]); });
+    while (d && !fits(d)) d -= Math.sign(d);   // past the top or bottom the whole pick goes as far as it can
+    return d;
+  };
+
+  // ---- drawing the drag (nothing here decides where it lands)
+  const guideFor = (key, n, at) => {
+    let gd = key === lead ? guide : guides.get(key);
+    if (at == null) { if (gd) gd.remove(); if (key === lead) guide = null; else guides.delete(key); return; }
+    if (!gd) { gd = el("div", "land-guide"); gd.style.pointerEvents = "none"; if (key === lead) guide = gd; else guides.set(key, gd); }
+    if (gd.parentNode !== n.parentNode) n.parentNode.insertBefore(gd, n);
+    gd.style.left = toX(at) + "px"; gd.style.width = n.offsetWidth + "px"; gd.style.top = n.offsetTop + "px"; gd.style.height = n.offsetHeight + "px";
+    gd.style.transform = n.style.transform;
+    gd.hidden = Math.abs(toX(at) - parseFloat(n.style.left || 0)) < 1.5;
+  };
+  const copyGhosts = (on) => {
+    if (!on) { if (ghosts) { ghosts.forEach((n) => n.remove()); ghosts = null; } return; }
+    if (ghosts && ghosts.every((n) => n.isConnected)) return;
+    if (ghosts) ghosts.forEach((n) => n.remove());
+    ghosts = [];
+    for (const id of list) {
+      const n = gridNode(id);
+      if (!n || n.style.display === "none") continue;
+      const k = n.cloneNode(true);
+      k.classList.remove("dragging", "k2-copying", "selected", "k2-glide");
+      k.classList.add("copy-ghost"); k.removeAttribute("data-clip-id");
+      k.style.left = toX(orig.get(id).boxT) + "px"; k.style.transform = ""; k.style.zIndex = ""; k.style.pointerEvents = "none";
+      const a = n.querySelectorAll("canvas"), b = k.querySelectorAll("canvas");   // canvases don't clone their pixels
+      a.forEach((cv, i) => { try { b[i].getContext("2d").drawImage(cv, 0, 0); } catch (err) { /* fine */ } });
+      n.parentNode.insertBefore(k, n);
+      ghosts.push(k);
+    }
+  };
+  const draw = (ev) => {
+    const rows = gridRows(), dS = shown - leadStart;
+    document.querySelectorAll(".row.drop-target").forEach((n) => n.classList.remove("drop-target"));
+    for (const id of list) {
+      const n = gridNode(id);
+      if (!n) continue;
+      n.classList.add("dragging"); if (isSel(id) || id === lead) n.classList.add("selected");
+      n.classList.toggle("k2-glide", !glideM);
+      n.classList.toggle("k2-copying", !!ev.altKey);
+      n.style.left = toX(Math.max(0, orig.get(id).boxT + dS)) + "px";
+      const hr = n.closest(".row"), hi = homeIdx(rows, id), to = dr && hi >= 0 ? rows[hi + dr] : null;
+      n.style.transform = to && hr && to !== hr ? "translateY(" + (to.getBoundingClientRect().top - hr.getBoundingClientRect().top) + "px)" : "";
+      n.style.zIndex = to && to !== hr ? "20" : "";
+      if (!multi && to && to !== hr) to.classList.add("drop-target");
+      if (n.style.display !== "none") guideFor(id, n, glideM > 0.85 || id !== lead ? snapOrFree(orig.get(id).boxT + (raw - leadStart)) : null);
+    }
+    copyGhosts(!!ev.altKey);
+  };
+  // where a time lands: the nearest spot of the grid you can see (Cmd / Ctrl = free)
+  const snapOrFree = (at) => Math.max(0, freeKey ? at : snapGrid(at));
+  const landing = () => (freeKey ? raw : snapGrid(raw));
+
+  const update = (ev) => {
+    lastEv = ev;
+    spd.feed(ev);
+    if (!moved && Math.abs(ev.clientX - pressX) < 4 && Math.abs(ev.clientY - pressY) < 4) return;
+    moved = true;
+    if (!edger && !window.KT2_DRAG_SCROLL_OLD) edger = dragEdgeScroll(() => lastEv && { x: lastEv.clientX, y: lastEv.clientY }, () => { if (!done && lastEv) update(lastEv); });
+    if (edger) edger.poke();
+    raw = rawAt(ev); freeKey = !!(ev.metaKey || ev.ctrlKey);
+    if (lastX != null && Math.abs(ev.clientX - lastX) >= 1) dir = Math.sign(ev.clientX - lastX);
+    lastX = ev.clientX;
+    // the feel (4/5 Nov): at any real speed the pattern sits exactly under the hand; a slow push or holding still
+    // lets the grid take it. Where it LANDS is always landing(): the grid spot nearest to the hand.
+    const near = landing();
+    glideM = freeKey || ui.snapOff ? 1 : window.KT2Juice ? (spd.v < 0.09 ? 1 : 0) : 1;
+    shown = glideM ? near : raw;
+    if (!glideM && window.KT2Juice) {
+      const gx = Math.round(ev.clientX / 22);
+      if (gx !== lastGlideX) { if (lastGlideX != null) KT2Juice.step("glide", Math.sign(gx - lastGlideX)); lastGlideX = gx; }
+      lastJ = near;   // no detent tick for spots it flew past
+    }
+    clearTimeout(still);
+    if (!freeKey) still = setTimeout(() => { if (done || !moved) return; glideM = 1; shown = landing(); draw(lastEv); juiceStep(shown); }, 140);
+    const d = rowsAt(ev, gridRows());
+    if (window.KT2Juice && d !== lastDr) { KT2Juice.step("row", Math.sign(d - lastDr) || 1); lastDr = d; }
+    dr = d;
+    draw(ev);
+    if (glideM > 0.85) juiceStep(shown);
+  };
+
+  // ---- ending it: every way out goes through stop()
+  const strip = () => {
+    for (const id of list) { const n = gridNode(id); if (n) { n.style.transform = ""; n.style.zIndex = ""; n.classList.remove("dragging", "k2-copying", "k2-glide"); } }
+    document.querySelectorAll("#rows .clip.dragging, #rows .clip.k2-copying, #rows .clip.k2-glide").forEach((n) => { n.classList.remove("dragging", "k2-copying", "k2-glide"); n.style.transform = ""; n.style.zIndex = ""; });
+  };
+  const stop = (why, keepGhosts) => {
+    if (done) return;
+    done = true;
+    if (gridGesture === api) gridGesture = null;
+    window.removeEventListener("mousemove", onMove, true);
+    window.removeEventListener("mouseup", onUp, true);
+    window.removeEventListener("mousedown", onDown, true);
+    window.removeEventListener("keydown", onKey, true);
+    window.removeEventListener("contextmenu", onCtx, true);
+    window.removeEventListener("blur", onBlur);
+    document.removeEventListener("visibilitychange", onHide);
+    if (edger) edger.stop();
+    clearTimeout(still);
+    if (guide) guide.remove(); guide = null;
+    guides.forEach((gd) => gd.remove()); guides.clear();
+    if (keepGhosts) setTimeout(() => copyGhosts(false), 600); else copyGhosts(false);   // kept until the real copy is drawn
+    document.querySelectorAll(".row.drop-target").forEach((n) => n.classList.remove("drop-target"));
+    document.querySelectorAll("#rows .clip.k2-glide").forEach((n) => n.classList.remove("k2-glide"));
+    api.why = why;
+  };
+  const cancel = (why) => { const was = moved; stop(why); if (was) { strip(); ui.laneSig = ""; render(); gridAuditSoon(); } };
+  const finish = (ev) => {
+    if (done) return;
+    if (!moved) {
+      stop("click");
+      if (o.group) selectClip(lead); else if (o.wasOnly) selectClip(null); else { ui.laneSig = ""; render(); }
+      return;
+    }
+    // the last look at the live grid: time and rows from where the hand is NOW
+    const copy = !!ev.altKey;
+    freeKey = !!(ev.metaKey || ev.ctrlKey);
+    if (isFinite(ev.clientX) && isFinite(ev.clientY)) { raw = rawAt(ev); dr = rowsAt(ev, gridRows()); }
+    const d = Math.max(leadStart - minStart, landing()) - leadStart;
+    const rows = gridRows(), moves = [];
+    let stale = null;
+    for (const id of list) {
+      const k = findClip(id), q = orig.get(id);
+      if (!k) { stale = "a dragged pattern is gone"; break; }
+      if (Math.abs(k.start - q.start) > 1e-9 || gridHost(k) !== q.host) { stale = "the song changed under the drag"; break; }
+      const hi = homeIdx(rows, id), to = hi >= 0 ? (okRow(rows[hi + dr]) ? rows[hi + dr] : rows[hi]) : null;
+      if (!to) { stale = "a dragged pattern has no row"; break; }
+      const m = { clipId: id, start: Math.max(0, q.start + d), i: rows.indexOf(to) };
+      if (to.classList.contains("k2-ghost")) { m.spot = window.KT2 && KT2.ghostSpot ? KT2.ghostSpot(to) : {}; m.color = window.KT2 && KT2.moveColor ? KT2.moveColor(id) : undefined; }
+      else m.row = to.dataset.trackId;
+      moves.push(m);
+    }
+    if (stale) return cancel(stale);
+    stop("drop", copy);
+    const same = !copy && moves.every((m) => { const q = orig.get(m.clipId); return Math.abs(m.start - q.start) < 1e-9 && m.row === q.host; });
+    const tidy = () => { strip(); requestAnimationFrame(strip); gridAuditSoon(); };
+    if (same) { tidy(); ui.laneSig = ""; render(); return; }
+    moves.sort((a, b) => a.i - b.i);
+    const inside = !!(window.KT2Compound && KT2Compound.openInst);
+    api.sent = { moves, copy };
+    Promise.resolve(run("gridDrop", { moves: moves.map(({ i, ...m }) => m), copy, ...(inside ? { inside: true } : {}) })).then((r) => {
+      if (r && r.ok && copy && r.copies && r.copies.length) { ui.selectedClip = r.copies[0]; ui.extraClips = new Set(r.copies.slice(1)); }
+      ui.laneSig = ""; render();
+    }).catch((err) => { console.error(err); ui.laneSig = ""; render(); }).finally(tidy);
+  };
+  const onMove = (ev) => {
+    // the button came up where we couldn't hear it: the drag ends where the hand last was WITH the button down
+    if (ev.isTrusted && ev.buttons === 0 && !window.KT2_DRAG_LOST_OLD) return moved ? finish(lastEv) : stop("lost button");
+    update(ev);
+  };
+  const onUp = (ev) => { if (ev.button === 0 || ev.button == null) finish(ev); };
+  const onDown = () => { if (moved) finish(lastEv); else stop("a new press"); };   // a press while "dragging": the release was never heard
+  const onKey = (ev) => { if (ev.key !== "Escape" || !moved || window.KT2_DRAG_ESC_OLD) return; ev.preventDefault(); ev.stopPropagation(); cancel("escape"); };
+  const onCtx = () => cancel("right-click");
+  const onBlur = () => cancel("the window lost focus");
+  const onHide = () => { if (document.hidden) cancel("the page was hidden"); };
+  const api = { stop: (why) => (moved ? cancel(why) : stop(why)), ids: list, get moved() { return moved; }, why: null, sent: null };
+  gridGesture = api;
+  window.addEventListener("mousemove", onMove, true);
+  window.addEventListener("mouseup", onUp, true);
+  window.addEventListener("mousedown", onDown, true);
+  window.addEventListener("keydown", onKey, true);
+  window.addEventListener("contextmenu", onCtx, true);
+  window.addEventListener("blur", onBlur);
+  document.addEventListener("visibilitychange", onHide);
+}
+window.KT2GridGesture = () => gridGesture;   // tests + the debug recorder
+
+// What is drawn must be the song: every pattern drawn once, on the row the song says, and nothing left over from a
+// drag. If not, the grid is drawn again from the song and the black box gets a line. KT2_GRID_AUDIT_OFF = no check.
+let gridAuditT = 0;
+const gridAuditLog = [];
+window.KT2GridAudit = () => gridAudit();
+window.KT2GridAuditLog = gridAuditLog;
+function gridAuditSoon() { clearTimeout(gridAuditT); gridAuditT = setTimeout(gridAudit, 750); }
+function gridAudit() {
+  if (window.KT2_GRID_AUDIT_OFF || !ui.state || gridGesture || !document.getElementById("rows")) return [];
+  const bad = [], seen = new Map();
+  document.querySelectorAll("#rows .clip[data-clip-id]").forEach((n) => { const id = n.dataset.clipId; if (!seen.has(id)) seen.set(id, []); seen.get(id).push(n); });
+  const free = !!(window.KT2 && KT2.freeRows && KT2.freeRows()), have = new Set();
+  for (const t of ui.state.tracks) {
+    if (t.layerOf || !document.querySelector('#rows .row[data-track-id="' + CSS.escape(String(t.id)) + '"]')) continue;
+    for (const c of t.clips) {
+      have.add(String(c.id));
+      const ns = seen.get(String(c.id)) || [];
+      if (ns.length !== 1) { bad.push(c.name + " is drawn " + ns.length + " times"); continue; }
+      const row = ns[0].closest(".row"), want = free && t.kind !== "beat" ? gridHost({ ...c, track: t }) : t.id;
+      if (free && row && row.dataset.trackId !== want) bad.push(c.name + " is drawn on another row than the song says");
+    }
+  }
+  for (const id of seen.keys()) if (!have.has(id) && !ui.state.tracks.some((t) => t.clips.some((c) => String(c.id) === id))) bad.push("a pattern that is not in the song is drawn");
+  const strays = document.querySelectorAll("#rows .copy-ghost, #rows .land-guide, #rows .clip.dragging, #rows .clip.k2-copying, #rows .row.drop-target");
+  if (strays.length) { bad.push(strays.length + " leftover drag marks"); strays.forEach((n) => { if (n.classList.contains("copy-ghost") || n.classList.contains("land-guide")) n.remove(); else { n.classList.remove("dragging", "k2-copying", "drop-target"); if (n.classList.contains("clip")) { n.style.transform = ""; n.style.zIndex = ""; } } }); }
+  if (bad.length) {
+    gridAuditLog.push({ at: Date.now(), bad }); if (gridAuditLog.length > 50) gridAuditLog.shift();
+    console.error("grid audit: " + bad.join("; "));
+    try { if (window.KT2Errors) KT2Errors.add("gridAudit", bad.slice(0, 4).join("; "), ""); } catch (e) { /* fine */ }
+    ui.laneSig = ""; render();
+  }
+  return bad;
 }
 
 function applyChain(name) {
@@ -5629,6 +5998,7 @@ async function showLaneInst() {
     if (!wanted()) return;
     if (fresh && fresh.tracks) ui.state = fresh;
   }
+  if (r && r.toyMachine4 && window.TM4UI) { w.inst = "tk"; await TM4UI.open(hit.p, pane, wanted); return wanted() && foldLaneHead(); }   // TOY MACHINE V4
   if (r && r.toyMachine3 && window.openToyMachine3) { w.inst = "tk"; await openToyMachine3(hit.p, pane, wanted); return wanted() && foldLaneHead(); }   // TOY MACHINE V3
   if (r && r.toyMachine2 && window.openToyMachine2) { w.inst = "tk"; await openToyMachine2(hit.p, pane, wanted); return wanted() && foldLaneHead(); }   // TOY MACHINE V2 (ui/tm2-window.js)
   if (r && r.toyGtr && window.openToyGtr) { w.inst = "tk"; await openToyGtr(hit.p, pane, wanted); return wanted() && foldLaneHead(); }   // TOY GTR (ui/toygtr.js)
@@ -7439,6 +7809,7 @@ function createDemoBackend() {
     transport: { position: 18.2 * bar, playing: false, recording: false, looping: false, input: -100 },
   };
   const withEnds = () => {
+    stampAutoColors(S.tracks);
     const out = JSON.parse(JSON.stringify(S));
     if (out.returns) out.tracks.forEach((t) => (t.sends = { A: 0, B: 0, ...t.sends }));
     const songEnd = Math.max(44 * bar, ...S.tracks.flatMap((t) => t.clips.map((c) => c.start + c.length)));   // the last section runs to the song's end
@@ -7466,7 +7837,12 @@ function createDemoBackend() {
     t.plugins = t.plugins || [];
     return t;
   };
-  const changed = () => { S.canUndo = true; emit("state", withEnds()); };
+  // GRID DROP (30 Nov): a command made of several steps (a drop that copies, makes rows and places clips) can hold the
+  // "song changed" news until it is whole, so the page never draws a half-done move. changed.hold() / changed.release().
+  let holdN = 0, holdDirty = false;
+  const changed = () => { S.canUndo = true; if (holdN) { holdDirty = true; return; } emit("state", withEnds()); };
+  changed.hold = () => { holdN++; };
+  changed.release = () => { if (holdN > 0 && !--holdN && holdDirty) { holdDirty = false; emit("state", withEnds()); } };
   const autoHost = (trackId) => (trackId === "master" ? S.master : S.tracks.find((x) => x.id === trackId));
   // KILLTOY 2: lines shown under a pattern (lane.clips) also show under its copies and cut halves, and a
   // line whose last pattern is deleted goes with it (it kept playing, hidden). KT2_AL_LINK_OFF = old.
@@ -7662,7 +8038,7 @@ function createDemoBackend() {
     // RECREATE THE SOUNDS needs real audio and the stem splitter (the playground engine has both)
     recreateSounds: () => ({ error: "Recreating needs the song's audio. Try it on the playground page." }),
     changeMode: () => ({ error: "Make it major needs real audio: try it in the playground or the app." }),
-    setClipLength: ({ clipId, beats }) => { const c = clipById(clipId); c.beats = beats; c.length = beats * 60 / (S.bpm || 130); changed(); },
+    setClipLength: ({ clipId, beats }) => { const c = clipById(clipId); if (!window.KT2_CLIPLEN_OLD && !(Number.isFinite(+beats) && +beats > 0)) return { ok: false, message: "setClipLength needs a number of beats" }; beats = +beats; c.beats = beats; c.length = beats * 60 / (S.bpm || 130); changed(); },
     // MIDI clips are counted in beats, so they follow the tempo (where they start and how long
     // they are); audio clips stay where they are.
     setBpm: ({ bpm }) => {
@@ -7828,7 +8204,12 @@ function createDemoBackend() {
       changed();
       return { ok: true, text: prmObj.text };
     },
-    clearEffects: (args) => { fxHost(args).plugins = []; changed(); },
+    // a MIDI clip's synth card sits in its plugin list with the effects; "clear effects" keeps it (KT2_CLEARFX_INST_OLD = removes it too)
+    clearEffects: (args) => {
+      const h = fxHost(args);
+      h.plugins = window.KT2_CLEARFX_INST_OLD ? [] : h.plugins.filter((p) => p.instrument);
+      changed();
+    },
     splitClip: ({ clipId, time }) => {
       for (const t of S.tracks) {
         const i = t.clips.findIndex((c) => c.id === clipId);
@@ -7878,16 +8259,18 @@ function createDemoBackend() {
     duplicateClips: ({ clipIds }) => {
       const made = [], algNew = {};
       for (const t of S.tracks) {
+        const autoBefore = (t.automation || []).map((l) => ({ id: l.id, points: l.points.map((q) => ({ ...q })) })), dups = [];
         for (const c of [...t.clips]) {
           if (!clipIds.includes(c.id) || t.kind === "beat") continue;
           const copy = structuredClone(c);
-          copy.id = id(); copy.start = c.start + c.length;
+          copy.id = id(); copy.start = c.start + c.length; dups.push({ copyId: copy.id, from: c.start, len: c.length });
           if (copy.alg) copy.alg = algNew[c.alg] || (algNew[c.alg] = "g" + id());   // copies of a group are a group of their own
           copy.plugins.forEach((p) => { p.autoOf = p.autoOf || p.id; p.id = id(); });
           t.clips.push(copy); made.push(copy.id);
           autoLinkClip(t, c.id, copy.id);
           window.KillToyAuto.carry(t, [{ from: c.start, to: copy.start, len: c.length }], true);
         }
+        if (dups.length && window.KillToyAuto.noteDuplicate) window.KillToyAuto.noteDuplicate(t, autoBefore, dups);
       }
       changed();
       return { ok: true, clipIds: made };
@@ -7960,7 +8343,21 @@ function createDemoBackend() {
       const to = S.tracks.find((t) => t.id === trackId);
       if (!to || to === from) window.KillToyAuto.carry(from, [{ from: c.start, to: start, len: c.length }]); // another lane's automation is its own
       c.start = start;
-      if (to && to !== from) { from.clips = from.clips.filter((x) => x !== c); to.clips.push(c); }
+      if (to && to !== from) {
+        from.clips = from.clips.filter((x) => x !== c); to.clips.push(c);
+        // the clip's own lines (effect knobs, synth) go with it; a line shared with other clips is split, KT2_MOVE_AUTO_OLD = they stay behind
+        if (!window.KT2_MOVE_AUTO_OLD && from.automation) {
+          const mine = from.automation.filter((l) => l.clips && l.clips.includes(c.id));
+          for (const l of mine) {
+            const own = l.clips.length === 1;
+            const lane = own ? l : { ...JSON.parse(JSON.stringify(l)), id: id() };
+            if (own) from.automation = from.automation.filter((x) => x !== l); else l.clips = l.clips.filter((x) => x !== c.id);
+            lane.clips = [c.id];
+            to.automation = to.automation || [];
+            to.automation.push(lane);
+          }
+        }
+      }
       changed();
     },
     // Automation lanes (ui/automation.js has the format). One lane per thing that moves.
