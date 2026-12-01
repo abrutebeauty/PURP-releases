@@ -1210,5 +1210,269 @@
 "FX Dirty Tartan",
 "FX Murk Lamp"
 ]
+},
+"es-song-es001-mp3": {
+"name": "EK 4 RAWS 808",
+"bpm": 144.0,
+"key": "D",
+"n": 10,
+"midi": true,
+"score": 200,
+"names": [
+"SONG 4 RAWS 808",
+"4 RAWS 808"
+]
+},
+"es-song-es002-mp3": {
+"name": "EK 4 RAWS Synth",
+"bpm": 144.0,
+"key": "D",
+"n": 36,
+"midi": true,
+"score": 200,
+"names": [
+"SONG 4 RAWS Synth",
+"4 RAWS Synth"
+]
+},
+"es-song-es003-mp3": {
+"name": "EK 4 RAWS Arp",
+"bpm": 144.0,
+"key": "D",
+"n": 32,
+"midi": true,
+"score": 200,
+"names": [
+"SONG 4 RAWS Arp",
+"4 RAWS Arp"
+]
+},
+"es-song-es004-mp3": {
+"name": "EK PHANTOM 808",
+"bpm": 140.0,
+"key": "C#",
+"n": 8,
+"midi": true,
+"score": 200,
+"names": [
+"SONG PHANTOM 808",
+"PHANTOM 808"
+]
+},
+"es-song-es005-mp3": {
+"name": "EK PHANTOM Synth",
+"bpm": 140.0,
+"key": "C#",
+"n": 32,
+"midi": true,
+"score": 200,
+"names": [
+"SONG PHANTOM Synth",
+"PHANTOM Synth"
+]
+},
+"es-song-es006-mp3": {
+"name": "EK PHANTOM Arp",
+"bpm": 140.0,
+"key": "C#",
+"n": 32,
+"midi": true,
+"score": 200,
+"names": [
+"SONG PHANTOM Arp",
+"PHANTOM Arp"
+]
+},
+"es-song-es007-mp3": {
+"name": "EK CENTURY 808",
+"bpm": 140.0,
+"key": "F#",
+"n": 8,
+"midi": true,
+"score": 200,
+"names": [
+"SONG CENTURY 808",
+"CENTURY 808"
+]
+},
+"es-song-es008-mp3": {
+"name": "EK CENTURY Synth",
+"bpm": 140.0,
+"key": "F#",
+"n": 48,
+"midi": true,
+"score": 200,
+"names": [
+"SONG CENTURY Synth",
+"CENTURY Synth"
+]
+},
+"es-song-es009-mp3": {
+"name": "EK CENTURY Arp",
+"bpm": 140.0,
+"key": "F#",
+"n": 64,
+"midi": true,
+"score": 200,
+"names": [
+"SONG CENTURY Arp",
+"CENTURY Arp"
+]
+},
+"es-song-es010-mp3": {
+"name": "EK LV SANDALS 808",
+"bpm": 126.67,
+"key": "C#m",
+"n": 8,
+"midi": true,
+"score": 200,
+"names": [
+"SONG LV SANDALS 808",
+"LV SANDALS 808"
+]
+},
+"es-song-es011-mp3": {
+"name": "EK LV SANDALS Synth",
+"bpm": 126.67,
+"key": "C#m",
+"n": 20,
+"midi": true,
+"score": 200,
+"names": [
+"SONG LV SANDALS Synth",
+"LV SANDALS Synth"
+]
+},
+"es-song-es013-mp3": {
+"name": "EK MIST 808",
+"bpm": 130.0,
+"key": "C#m",
+"n": 8,
+"midi": true,
+"score": 200,
+"names": [
+"SONG MIST 808",
+"MIST 808"
+]
+},
+"es-song-es014-mp3": {
+"name": "EK MIST Synth",
+"bpm": 130.0,
+"key": "C#m",
+"n": 20,
+"midi": true,
+"score": 200,
+"names": [
+"SONG MIST Synth",
+"MIST Synth"
+]
+},
+"es-song-es015-mp3": {
+"name": "EK MIST Arp",
+"bpm": 130.0,
+"key": "C#m",
+"n": 32,
+"midi": true,
+"score": 200,
+"names": [
+"SONG MIST Arp",
+"MIST Arp"
+]
+},
+"es-song-es016-mp3": {
+"name": "EK CALI MAN Bass",
+"bpm": 130.0,
+"key": "Dm",
+"n": 12,
+"midi": true,
+"score": 200,
+"names": [
+"SONG CALI MAN Bass",
+"CALI MAN Bass"
+]
+},
+"es-song-es017-mp3": {
+"name": "EK CALI MAN Synth",
+"bpm": 130.0,
+"key": "Dm",
+"n": 28,
+"midi": true,
+"score": 200,
+"names": [
+"SONG CALI MAN Synth",
+"CALI MAN Synth"
+]
+},
+"es-song-es018-mp3": {
+"name": "EK CALI MAN Pad",
+"bpm": 130.0,
+"key": "Dm",
+"n": 15,
+"midi": true,
+"score": 200,
+"names": [
+"SONG CALI MAN Pad",
+"CALI MAN Pad"
+]
+},
+"es-song-es019-mp3": {
+"name": "EK ROTTWEILER 808",
+"bpm": 140.0,
+"key": "D#m",
+"n": 10,
+"midi": true,
+"score": 200,
+"names": [
+"SONG ROTTWEILER 808",
+"ROTTWEILER 808"
+]
+},
+"es-song-es021-mp3": {
+"name": "EK ROTTWEILER Arp",
+"bpm": 140.0,
+"key": "D#m",
+"n": 20,
+"midi": true,
+"score": 200,
+"names": [
+"SONG ROTTWEILER Arp",
+"ROTTWEILER Arp"
+]
+},
+"es-song-es022-mp3": {
+"name": "EK PANIC 808",
+"bpm": 113.33,
+"key": "Dm",
+"n": 10,
+"midi": true,
+"score": 200,
+"names": [
+"SONG PANIC 808",
+"PANIC 808"
+]
+},
+"es-song-es023-mp3": {
+"name": "EK PANIC Synth",
+"bpm": 113.33,
+"key": "Dm",
+"n": 36,
+"midi": true,
+"score": 200,
+"names": [
+"SONG PANIC Synth",
+"PANIC Synth"
+]
+},
+"es-song-es024-mp3": {
+"name": "EK PANIC Arp",
+"bpm": 113.33,
+"key": "Dm",
+"n": 64,
+"midi": true,
+"score": 200,
+"names": [
+"SONG PANIC Arp",
+"PANIC Arp"
+]
 }
 }

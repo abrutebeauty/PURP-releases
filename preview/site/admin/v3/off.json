@@ -22,29 +22,7 @@
   "cc2-pad-cinder-glow-mp3": "V3 sound differs from demo"
  },
  "esskid-core-i": {
-  "es-song-es001-mp3": "no preset yet",
-  "es-song-es002-mp3": "no preset yet",
-  "es-song-es003-mp3": "no preset yet",
-  "es-song-es004-mp3": "no preset yet",
-  "es-song-es005-mp3": "no preset yet",
-  "es-song-es006-mp3": "no preset yet",
-  "es-song-es007-mp3": "no preset yet",
-  "es-song-es008-mp3": "no preset yet",
-  "es-song-es009-mp3": "no preset yet",
-  "es-song-es010-mp3": "no preset yet",
-  "es-song-es011-mp3": "no preset yet",
-  "es-song-es012-mp3": "no preset yet",
-  "es-song-es013-mp3": "no preset yet",
-  "es-song-es014-mp3": "no preset yet",
-  "es-song-es015-mp3": "no preset yet",
-  "es-song-es016-mp3": "no preset yet",
-  "es-song-es017-mp3": "no preset yet",
-  "es-song-es018-mp3": "no preset yet",
-  "es-song-es019-mp3": "no preset yet",
-  "es-song-es020-mp3": "no preset yet",
-  "es-song-es021-mp3": "no preset yet",
-  "es-song-es022-mp3": "no preset yet",
-  "es-song-es023-mp3": "no preset yet",
-  "es-song-es024-mp3": "no preset yet"
+  "es-song-es012-mp3": "no preset yet: Serum wavetable OOH_YAH_OO missing",
+  "es-song-es020-mp3": "no preset yet: Serum wavetable MB Triangle (Metal) missing"
  }
 }
