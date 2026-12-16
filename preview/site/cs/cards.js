@@ -372,8 +372,9 @@ document.addEventListener("ck-cur",function(){ckSig="";ckSoon()});setInterval(ck
 /* ---- D (admin on/off) keeps the page where it is: remember what sits at the top of the screen, put it back after the layout changes ---- */
 (function(){
   var Y=function(){return Math.min(140,Math.round(window.innerHeight/3))};
-  function pick(){var y=Y(),el=document.elementFromPoint(Math.round(window.innerWidth/2),y),q=null;
-    var b=el&&el.closest&&el.closest(".pv>button[data-src],.pv"),s;
+  function pick(){var y=Y(),el=null,b=null,s;
+    [0,30,60,90,120,160,200,-40].some(function(o){el=document.elementFromPoint(Math.round(window.innerWidth/2),y+o);b=el&&el.closest&&el.closest(".pv>button[data-src]");return !!b});   /* 16 Dec: look a little lower too, a gap between two sounds used to fall back to the whole section, whose height changes with D */
+    if(!b){el=document.elementFromPoint(Math.round(window.innerWidth/2),y);b=el&&el.closest&&el.closest(".pv")}
     if(b){var bb=b.matches&&b.matches("button")?b:b.querySelector("button[data-src]");if(bb&&bb.dataset.src)return {sel:'#opMag .pv>button[data-src="'+String(bb.dataset.src).replace(/"/g,'\\"')+'"]',off:bb.getBoundingClientRect().top-y}}
     var secs=document.querySelectorAll("#opMag .op-cat");
     for(var i=0;i<secs.length;i++){var r=secs[i].getBoundingClientRect();if(r.top<=y&&r.bottom>y){var k=secs[i].getAttribute("data-k");if(k)return {sel:'#opMag .op-cat[data-k="'+k+'"]',off:r.top-y}}}
@@ -381,7 +382,8 @@ document.addEventListener("ck-cur",function(){ckSig="";ckSoon()});setInterval(ck
     return null}
   var run=0;
   function hold(a){var t0=performance.now(),stable=0,id=++run;
-    var stop=function(){run++};window.addEventListener("wheel",stop,{once:true,passive:true});window.addEventListener("touchstart",stop,{once:true,passive:true});
+    var stop=function(){run++;lastT=0;last=null};["wheel","touchstart","pointerdown"].forEach(function(n){window.addEventListener(n,stop,{once:true,passive:true})});   /* 16 Dec: once you scroll yourself the old spot is forgotten, so the next D does not jump back to it */
+    window.addEventListener("keydown",function k(e){if(/^(Arrow|Page|Home|End| )/.test(e.key)){stop();window.removeEventListener("keydown",k)}},{passive:true});
     (function f(){if(id!==run)return;var el=document.querySelector(a.sel);if(el){var d=el.getBoundingClientRect().top-Y()-a.off;if(Math.abs(d)>1){window.scrollBy({top:d,left:0,behavior:"instant"});stable=0}else stable++}
       if(performance.now()-t0<3200&&stable<90)requestAnimationFrame(f)})()}
   /* keep a fresh "where am I" note every 150 ms, so even if the admin code changes the layout before our key handler runs we still know the spot from just before */
