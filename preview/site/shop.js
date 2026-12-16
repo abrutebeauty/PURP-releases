@@ -354,6 +354,22 @@ const PROD_V = 4;   // 4 (26 Nov) = every visitor's old cached list is skipped o
 const TIER = true, tierOf = (s) => (s && s.mark ? (s.mark === true ? 1 : Math.min(5, Math.max(1, +s.mark || 1))) : 0);
 const ADM_FIX_MARK = true;   // Eman 20 Nov: separate FIX mark next to the ★ favorite on every sound in admin. false = only ★
 let ADMIN = false;   // admin view of the store (Eman 19 Nov): logged-in admin sees everything + edit tools (adm-live.js)
+/* ADM_OFF (Eman 16 Dec: "d should work to disable the admin panels", "all the admin menus should be removed"): with admin switched off the page is drawn from
+   exactly what a customer gets (no hidden packs or sounds, no edit tools), not only styled away. The choice is kept while you move around and refresh.
+   The D key is listened for here, first in line, so it also works while the admin tools are still loading. Only on a device that uses the admin. */
+const admOffNow = () => { try { return /[?&]mode=preview\b/.test(location.search) || (sessionStorage.getItem("ck-admmode") === "preview" && !/[?&]mode=admin\b/.test(location.search)); } catch (e) { return false; } };
+const admHidPage = (ps) => { const m = location.pathname.match(/^\/pack\/([^/?#]+)/), p = m && ps.find((x) => x.id === decodeURIComponent(m[1])); return !!p && (p.status || "live") !== "live"; };   // the page of a hidden pack itself stays open for the admin
+window.ckAsCustomer = (ps) => (admHidPage(ps) ? ps : ps.filter((x) => (x.status || "live") === "live").map((x) => ({ ...x, sounds: (x.sounds || []).filter((s) => !s.hidden).map((s) => (s.mark && LOOK_ON ? { ...s, top: true } : s)) })));   // same filter as /api/products
+window.addEventListener("keydown", (e) => {
+  if (!(e.key === "d" || e.key === "D" || (e.code === "KeyD" && !/^[a-z]$/i.test(e.key))) || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+  if (!window.ADM && !lsGet("ck-adm") && !/[?&]mode=admin\b/.test(location.search)) return;
+  if ([e.target, document.activeElement].some((x) => x && (x.isContentEditable || x.tagName === "TEXTAREA" || (x.tagName === "INPUT" && !/^(checkbox|radio|range|color|button|submit|file)$/.test(x.type))))) return;   // never while typing
+  e.preventDefault();
+  if (window.ckAdmFlip) return window.ckAdmFlip();
+  const off = !admOffNow();   // admin tools still loading: remember the choice, they follow it when they arrive
+  try { sessionStorage.setItem("ck-admmode", off ? "preview" : "admin"); off ? sessionStorage.setItem("ck-admnobar", "1") : sessionStorage.removeItem("ck-admnobar"); } catch (x) {}
+  const u = new URL(location.href); if (u.searchParams.has("mode")) { u.searchParams.delete("mode"); history.replaceState(history.state, "", u); }
+}, true);
 function loadShop() {
   let src, cached = null;
   const ADM_KEEP = true;   // 20 Nov fix: the admin tools vanished because the panel's draft preview (and any failed check) wiped the "this is the admin device" flag. Now: ?mode=admin always asks, and the flag is only forgotten when the server says "logged out" (401). false = old behaviour
@@ -372,17 +388,17 @@ function loadShop() {
   const crC = lsGet("ck-cr"); if (crC) CREATORS = crC;
   const cr = fetch("/creators.json?v=3").then((r) => r.json()).then((j) => { CREATORS = (j && j.creators) || []; lsSet("ck-cr", CREATORS); }).catch(() => {});
   return Promise.all([src, fxC ? null : fx, crC ? null : cr, admP]).then(([d, , , adm]) => {
-    if (adm && adm.packs) { ADMIN = true; window.ADM = adm.packs; d = { ...d, worlds: adm.packs.worlds || d.worlds, products: adm.packs.products, look: adm.packs.look || null, cats: adm.packs.cats || null }; cached = null; }
+    if (adm && adm.packs) { const off = admOffNow(), ps = adm.packs.products; ADMIN = !off || admHidPage(ps); if (off) document.documentElement.classList.add("adm-pv"); window.ADM = adm.packs; d = { ...d, worlds: adm.packs.worlds || d.worlds, products: ADMIN ? ps : window.ckAsCustomer(ps), look: adm.packs.look || null, cats: adm.packs.cats || null }; cached = null; }
     else if (lsGet("ck-adm") && (!ADM_KEEP || admOut)) lsSet("ck-adm", null);
-    if (ADMIN && ADM_KEEP && !lsGet("ck-adm")) lsSet("ck-adm", 1);
+    if (window.ADM && ADM_KEEP && !lsGet("ck-adm")) lsSet("ck-adm", 1);
     window.__CKD = d; applyShop(d);
-    if (ADMIN && !$("#admLive")) { const sc = document.createElement("script"); sc.id = "admLive"; sc.src = "/admin/live.js?v=36"; document.head.appendChild(sc); }
+    if (window.ADM && !$("#admLive")) { const sc = document.createElement("script"); sc.id = "admLive"; sc.src = "/admin/live.js?v=36"; document.head.appendChild(sc); }
     // a cached list was used: when the fresh one differs, redraw once
     if (cached && fresh) fresh.then((n) => { if (JSON.stringify(n) !== JSON.stringify(cached)) { applyShop(n); document.dispatchEvent(new Event("ck-cur")); } }).catch(() => {});
     CLARITY = d.clarity || "";
     trackVisit(); setTimeout(consentBar, 1200); loadClarity();
     const ft = $("footer .wrap"); if (ft && !$("footer [data-cookies]")) ft.insertAdjacentHTML("beforeend", `<span class="ftl"><a href="/tools/">Tools</a><a href="/privacy">Privacy</a><button class="ckl" data-cookies>Cookies</button></span>`);
-    if (ft && DEV_RESET && window.top === window && !$("[data-devreset]")) ft.insertAdjacentHTML("beforeend", `<button class="btn sm devr" data-devreset>Reset · first visit</button><button class="btn sm devr" data-devreset="/get/crystal-core-i?ref=test">Free download</button><button class="btn sm devr" data-phoneview>Phone view</button><a class="btn sm devr" href="/admin">Admin</a>`);
+    if (ft && DEV_RESET && window.ADM && window.top === window && !$("[data-devreset]")) ft.insertAdjacentHTML("beforeend", `<button class="btn sm devr" data-devreset>Reset · first visit</button><button class="btn sm devr" data-devreset="/get/crystal-core-i?ref=test">Free download</button><button class="btn sm devr" data-phoneview>Phone view</button><a class="btn sm devr" href="/admin">Admin</a>`);
     setTimeout(freeToast, 0);
     const pm = location.pathname.match(/^\/pack\/([^/?#]+)/);
     track("view", pm ? decodeURIComponent(pm[1]) : null, location.pathname);

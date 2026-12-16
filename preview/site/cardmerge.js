@@ -17,7 +17,8 @@
       var byId = {}; d.products.forEach(function (p) { byId[p.id] = p; });
       return Object.assign({}, d, { products: d.products.filter(function (p) {
         var m = /^card-(.+?)(?:-[a-z])?$/.exec(p.id);
-        return !(m && (byId[m[1]] || byId["card-" + m[1]] !== p));   // the card of a pack that has its own CD product (and test variants -b/-c/-d) is not listed
+        return !(m && (byId[m[1]] || byId["card-" + m[1]] !== p || NO_CD.indexOf(m[1]) < 0));   // last part (16 Dec): a hidden CD pack must not come back as its trading card
+          // the card of a pack that has its own CD product (and test variants -b/-c/-d) is not listed
       }).map(function (p) {
         if (/^card-/.test(p.id)) return p;   // a card with no CD product behind it stays, so no pack disappears
         if (NO_CD.indexOf(p.id) >= 0 && !p.cdCover) return p;   // no CD art made yet: keeps its card until its CD exists
