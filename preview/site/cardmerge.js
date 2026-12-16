@@ -10,6 +10,7 @@
   var CDS_ONLY = true;
   window.CK_CDS_ONLY = CDS_ONLY;
   var NO_CD = ["bladecore-ii", "playboi-i"];   // packs that only have card art so far (no img/cd/<id>.webp). Take an id out once its CD cover is on the site
+  var cdDone = false;
   if (CDS_ONLY && typeof window.applyShop === "function") {
     var cdOnly = function (d) {
       if (!d || !Array.isArray(d.products)) return d;
@@ -29,9 +30,9 @@
     window.applyShop = function (d) { return orig0(cdOnly(d)); };
     window.ckCardMerge = cdOnly;
     if (window.__CKD) { try { window.applyShop(window.__CKD); document.dispatchEvent(new Event("ck-cur")); } catch (e) {} }   // shop.js already drew once
-    return;
+    var cdDone = true;   // the eye-button safe save (CM_FIX, 28 Nov) below still runs in CDS_ONLY
   }
-  if (!CARD_PRODUCT || typeof window.applyShop !== "function") return;
+  if (!cdDone && (!CARD_PRODUCT || typeof window.applyShop !== "function")) return;
   // packs that have trading card art at img/cd/card-<id>.webp
   var HAS = ["2hollcore-i", "2hollcore-ii", "bladecore-i", "bladecore-ii", "crystal-core-i", "crystal-core-ii", "dreamcore-i", "dreamcore-ii", "esskid-core-i", "fakeminkcore-i", "fakeminkcore-ii", "leancore-i", "leancore-ii", "nettcore-ii", "playboi-i", "silentcore-i", "travis-core-i", "travis-core-iii", "witchcore-i", "witchcore-ii"];
   var isPreset = function (p) { return p && (p.type || "serum") === "serum" && !p.freebie && !/^card-/.test(p.id); };
@@ -51,6 +52,7 @@
   }
   var CM_FIX = true;   // Eman 28 Nov: no duplicate test cards, cards smaller with room above + below, eye button saves before anything reloads. false = first version
   if (CM_FIX) {
+    if (!cdDone) {   // card sizing only while cards are shown
     var st = document.createElement("style");   // every trading card sits inside the same box as the CDs, with space above and below it
     st.textContent = '.card .cv .pq:has(img[src*="/card-"]){scale:var(--ckcs,.8)}html.opium2 #worlds .card .cv:hover::before{opacity:.5}';   // GLOW_HALF (Eman 28 Nov 02:35): purple glow behind each product at 50%
     document.head.appendChild(st);
@@ -64,6 +66,7 @@
     };
     var fitSoon = function () { requestAnimationFrame(function () { fitCards(); setTimeout(fitCards, 400); }); };
     addEventListener("resize", fitSoon); try { new MutationObserver(fitSoon).observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme"] }); } catch (e) {} addEventListener("load", fitSoon); document.addEventListener("ck-cur", fitSoon);
+    }
     // eye button on home cards: live.js saved and then reloaded 0.7 s later, which cut the save off on a slow connection, so nothing changed.
     // Here the save finishes first, then the card updates in place (no reload).
     var ON = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M1 8s2.6-5 7-5 7 5 7 5-2.6 5-7 5-7-5-7-5z"/><circle cx="8" cy="8" r="2.2" fill="currentColor"/></svg>';
@@ -88,6 +91,7 @@
     }, true);
     var tip = function (t) { var x = document.createElement("div"); x.className = "adm-toast"; x.textContent = t; document.body.appendChild(x); setTimeout(function () { x.remove(); }, 1400); };
   }
+  if (cdDone) return;
   var orig = window.applyShop;
   window.applyShop = function (d) { var r = orig(merge(d)); if (CM_FIX) setTimeout(fitSoon, 50); return r; };
   window.ckCardMerge = merge;
