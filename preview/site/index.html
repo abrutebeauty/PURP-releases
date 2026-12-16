@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <script>/* EARLY_P (speed 20 Nov): start the product list download now, not after shop.js runs. shop.js uses window.__ckP */try{window.__ckP=fetch("/api/products?lite=1",{cache:"no-store"}).then(function(r){if(!r.ok)throw 0;return r.json()});window.__ckP.catch(function(){})}catch(e){}</script>
+<script>/* HERO_PRELOAD (speed 16 Dec): as soon as the pack list arrives, start downloading the first CD of the bundle pile (the biggest thing on the first screen) instead of waiting for all the scripts. ?v must match CD_VER in shop.js. Remove this script = old behaviour */try{window.__ckP.then(function(d){var p=(d&&d.products||[]).filter(function(x){return !x.freebie&&!/^card-/.test(x.id)})[0],u=p&&(p.cd||p.cover);if(!u||!/^\/?img\/cd\/[^?\/]+\.webp$/.test(u)||/\/card-/.test(u))return;var l=document.createElement("link");l.rel="preload";l.as="image";l.setAttribute("fetchpriority","high");l.href="/"+u.replace(/^\//,"").replace(/(-600)?\.webp$/,"-600.webp")+"?v=23";document.head.appendChild(l)}).catch(function(){})}catch(e){}</script>
 <title>COREKULT · Serum presets and drum kits</title>
 <meta name="description" content="Dark Serum preset packs and drum kits. Crystal Core, Dreamcore, LOOK MOM I CAN FLY, 2HOLLCORE.">
 <meta property="og:title" content="COREKULT">
@@ -27,7 +28,7 @@
 <link rel="stylesheet" href="/day.css?v=2"><!-- DAY_MODE: day palette + switch, keep last -->
 <link rel="stylesheet" href="/day-opium.css?v=2"><link rel="stylesheet" href="/day-opium-fix.css?v=4"><!-- DAY_MODE OPIUM 2 (Eman 26 Nov): light look + no hover glow. Remove = old behaviour --><script src="/theme.js?v=1"></script><!-- DAY_MODE: day/night switch, remove this + day css lines = night only -->
 <script src="/fx.js?v=2" defer></script><!-- FX (Eman 24 Nov): CD 3D page transition + UI sounds. Remove this line = off -->
-<script src="/opium.js?v=8"></script><!-- OPIUM look (Eman 24 Nov): admin switch OG/OPIUM. Remove = OG only -->
+<script src="/opium.js?v=9"></script><!-- OPIUM look (Eman 24 Nov): admin switch OG/OPIUM. Remove = OG only -->
 </head>
 <body class="home">
 <nav class="top"><div class="wrap">
@@ -78,9 +79,9 @@
   </div>
 </aside>
 
-<script src="shop.js?v=116"></script>
-<script src="/cardmerge.js?v=4"></script>
+<script src="shop.js?v=117"></script>
+<script src="/cardmerge.js?v=5"></script>
 <script src="free-picks.js?v=3"></script>
-<script src="home.js?v=27"></script>
+<script src="home.js?v=28"></script>
 </body>
 </html>

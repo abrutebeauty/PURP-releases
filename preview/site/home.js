@@ -1,6 +1,6 @@
 /* COREKULT shop page: all packs. Click a pack to open its own page. Needs shop.js. */
 /* CARDS_CHIP (Eman 21 Nov): a CARDS filter chip that shows only the trading-card look products (look:"card"). false = no chip */
-const CARDS_CHIP = true;
+const CARDS_CHIP = !window.CK_CDS_ONLY;   // CDS_ONLY (Eman 16 Dec, cardmerge.js): no CARDS chip while the trading cards are skipped
 const RECENT_CHIP = true;   // Eman 22 Nov: admin-only RECENT chip, every pack in one grid with the last edited (p.edited, stamped by the worker on save) on top. false = no chip
 const SEARCH_BAR = true;    // Eman 22 Nov: search box on the right of the filter chips, two chip rows tall; filters cards by pack name, genre, blurb and sound names. false = no search
 /* FREE_BARE (Eman 21 Nov): free sample packs show the bare disc (no case, with wear) from img/cdbare. false = disc in case (img/cdfree) */

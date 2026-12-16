@@ -4,6 +4,33 @@
    Loaded right after shop.js. false = the old CD product + separate card product. */
 (function () {
   var CARD_PRODUCT = true;
+  /* CDS_ONLY (Eman 16 Dec): trading cards are skipped for now. Every pack shows its CD again, and the separate "card-<id>" products are not listed.
+     Nothing is deleted: the card art (img/cd/card-*.webp), the saved card designs and the Card Maker (admin/cards/) all stay, so the cards can come back.
+     false = trading cards like before (CARD_PRODUCT above). */
+  var CDS_ONLY = true;
+  window.CK_CDS_ONLY = CDS_ONLY;
+  var NO_CD = ["bladecore-ii", "playboi-i"];   // packs that only have card art so far (no img/cd/<id>.webp). Take an id out once its CD cover is on the site
+  if (CDS_ONLY && typeof window.applyShop === "function") {
+    var cdOnly = function (d) {
+      if (!d || !Array.isArray(d.products)) return d;
+      var byId = {}; d.products.forEach(function (p) { byId[p.id] = p; });
+      return Object.assign({}, d, { products: d.products.filter(function (p) {
+        var m = /^card-(.+?)(?:-[a-z])?$/.exec(p.id);
+        return !(m && (byId[m[1]] || byId["card-" + m[1]] !== p));   // the card of a pack that has its own CD product (and test variants -b/-c/-d) is not listed
+      }).map(function (p) {
+        if (/^card-/.test(p.id)) return p;   // a card with no CD product behind it stays, so no pack disappears
+        if (NO_CD.indexOf(p.id) >= 0 && !p.cdCover) return p;   // no CD art made yet: keeps its card until its CD exists
+        var q = p.look === "card" ? Object.assign({}, p, { look: undefined }) : p;
+        return /\/card-/.test(String(q.cover || "")) ? Object.assign({}, q, { cover: q.cdCover || "/img/cd/" + q.id + ".webp" }) : q;   // a pack whose cover was swapped for its card gets its CD back
+      }) });
+    };
+    var st0 = document.createElement("style"); st0.textContent = '.card .cv .pq:has(img[src*="/card-"]){scale:.8}'; document.head.appendChild(st0);   // a pack still waiting for its CD keeps the card size it had
+    var orig0 = window.applyShop;
+    window.applyShop = function (d) { return orig0(cdOnly(d)); };
+    window.ckCardMerge = cdOnly;
+    if (window.__CKD) { try { window.applyShop(window.__CKD); document.dispatchEvent(new Event("ck-cur")); } catch (e) {} }   // shop.js already drew once
+    return;
+  }
   if (!CARD_PRODUCT || typeof window.applyShop !== "function") return;
   // packs that have trading card art at img/cd/card-<id>.webp
   var HAS = ["2hollcore-i", "2hollcore-ii", "bladecore-i", "bladecore-ii", "crystal-core-i", "crystal-core-ii", "dreamcore-i", "dreamcore-ii", "esskid-core-i", "fakeminkcore-i", "fakeminkcore-ii", "leancore-i", "leancore-ii", "nettcore-ii", "playboi-i", "silentcore-i", "travis-core-i", "travis-core-iii", "witchcore-i", "witchcore-ii"];

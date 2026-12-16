@@ -5,6 +5,10 @@
   var COLLAGE=!/[?&](look=columns|cols=1)\b/.test(location.search);
   if(COLLAGE)document.documentElement.classList.add("cs-collage");
   /* sound cards (Eman 26 Nov): clean-test cards on every OPIUM 2 pack. Remove these 2 lines = old grid */
+  /* CS_O2_ONLY (speed 16 Dec): the sound cards + preview stack below are OPIUM 2 only, but they downloaded and ran (~3 s of phone CPU) for every visitor.
+     Now they only load when the OPIUM 2 look is on (same check as opium.js). false = load for everyone like before */
+  var CS_O2_ONLY=true,csO2=!CS_O2_ONLY;try{var lq=new URLSearchParams(location.search).get("look");csO2=csO2||(lq?lq==="opium2":localStorage.getItem("ck-look")==="opium2")}catch(e){csO2=true}
+  if(!csO2){window.CS_NOCARDS=1;window.CS_NOPV=1}
   if(!window.CS_NOCARDS&&!/[?&]cards=0\b/.test(location.search)){var gs=document.createElement("style");gs.id="ck-gate";gs.textContent="html:not(.ck-ready) #opMag .op-cat{visibility:hidden!important}";document.head.appendChild(gs);var gr=function(){document.documentElement.classList.add("ck-ready")};setTimeout(gr,6000);window.addEventListener("load",function(){setTimeout(function(){if(!document.documentElement.classList.contains("opium2"))gr()},1500)});var cj=document.createElement("script");cj.src="/cs/cards.js?v=11";document.head.appendChild(cj)}
   /* PREVIEW stack (Eman 26 Nov) loads from here, so pack.html only needs the one top line */
   if(!window.CS_NOPV){var l=document.createElement("link");l.rel="stylesheet";l.href="/cs/pv.css?v=1";document.head.appendChild(l);var s=document.createElement("script");s.src="/cs/pv.js?v=8";document.head.appendChild(s)}

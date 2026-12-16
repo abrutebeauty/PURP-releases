@@ -56,7 +56,9 @@ const abs = (u, big) => { let r = abs0(u); if (!(CD_VER && /^\/?img\/cd\/[^?\/]+
 const PLAY = '<svg viewBox="0 0 10 10"><path d="M1 0l9 5-9 5z"/></svg>';
 const STOP = '<svg viewBox="0 0 10 10"><path d="M0 0h10v10H0z"/></svg>';
 let CREATORS = [], WORLDS = [], PRODUCTS = [], CUR = "EUR", DEALS = { cards: [] };            // CUR = the currency the buyer pays in (EUR or USD)
-const money = (n) => new Intl.NumberFormat("en-IE", { style: "currency", currency: CUR, currencyDisplay: "narrowSymbol", minimumFractionDigits: n % 1 ? 2 : 0 }).format(n);
+/* MONEY_FMT (speed 16 Dec): the price formatter was rebuilt for every price on the page. Now one is kept per currency. false = rebuild each time */
+const MONEY_FMT = true, moneyF = new Map();
+const money = (n) => { const k = CUR + (n % 1 ? 2 : 0); let f = MONEY_FMT && moneyF.get(k); if (!f) { f = new Intl.NumberFormat("en-IE", { style: "currency", currency: CUR, currencyDisplay: "narrowSymbol", minimumFractionDigits: n % 1 ? 2 : 0 }); if (MONEY_FMT) moneyF.set(k, f); } return f.format(n); };
 /* display currency: the buyer can pick any; checkout still charges in CUR */
 let FX = { EUR: 1, USD: 1.08 }, DISP = "";
 try { DISP = localStorage.getItem("ck-cur") || ""; } catch (e) {}
@@ -504,8 +506,11 @@ const waveIO = "IntersectionObserver" in window ? new IntersectionObserver((es) 
     if (cv && !matchMedia("(prefers-reduced-motion: reduce)").matches) { cv.style.animationDelay = d + "ms"; cv.classList.add("wvin"); }
     drawWave(b); getPeaks(b.dataset.src).then(() => drawWave(b));
   }); }, { rootMargin: "120px" }) : null;
+/* WAVE_LAZY (speed 16 Dec): the loading placeholder wave was drawn on every sound of the page at once (~0.5 s of phone CPU on a big pack).
+   Now each waveform is drawn when it scrolls near the screen (the watcher above already does that). false = draw all at once like before */
+const WAVE_LAZY = true;
 function watchWaves(root = document) {
-  root.querySelectorAll(".pv button").forEach((b) => { requestAnimationFrame(() => drawWave(b)); if (waveIO) waveIO.observe(b); else getPeaks(b.dataset.src).then(() => drawWave(b)); });
+  root.querySelectorAll(".pv button").forEach((b) => { if (!(WAVE_LAZY && waveIO)) requestAnimationFrame(() => drawWave(b)); if (waveIO) waveIO.observe(b); else getPeaks(b.dataset.src).then(() => drawWave(b)); });
 }
 let rsz; addEventListener("resize", () => { clearTimeout(rsz); rsz = setTimeout(() => document.querySelectorAll(".pv button").forEach((b) => peaks.has(b.dataset.src) && drawWave(b, b === curBtn ? segPos() : null)), 120); });
 

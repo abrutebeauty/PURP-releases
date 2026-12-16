@@ -1,0 +1,19 @@
+COREKULT preview speed pass 2 + CDs instead of trading cards (16 Dec, thread "Speed up COREKULT site and swap cards for CDs").
+Base = f8ee4ec (last preview deploy). Merge onto SITE-DEPLOY/site exactly:
+
+COPY 14 changed files (Mac "before" must be byte-identical to f8ee4ec, else stop):
+  shop.js cardmerge.js home.js opium.js cs/top.js
+  index.html pack.html bundle.html get.html checkout.html creator.html privacy.html box-page.html crystal-test.html
+ADD 1 new file: opium-look.js
+Nothing deleted. No images, no _worker.js, no admin files.
+
+What changed (every change has an off-switch):
+- CDS_ONLY (cardmerge.js): packs show their CD again, card-<id> products are not listed, no CARDS chip (home.js).
+  Card art, saved card designs and the Card Maker (admin/cards/) untouched. NO_CD = bladecore-ii, playboi-i keep cards until they get CD covers.
+- OP_SPLIT (opium.js): OPIUM-only code moved to opium-look.js, downloaded only when the OPIUM look is on. 64 KB -> 7 KB blocking script for customers.
+- OP_ADM_OBS (opium.js): admin-switch page watcher only on admin devices.
+- CS_O2_ONLY (cs/top.js): sound cards + preview stack (cards.js, pv.js) only load for OPIUM 2 (they ran ~3 s of phone CPU for everyone).
+- WAVE_LAZY (shop.js): waveforms drawn as they scroll into view, not all at once.
+- MONEY_FMT (shop.js): one price formatter per currency.
+- HERO_PRELOAD (index.html, bundle.html): first pile CD starts downloading as soon as the pack list arrives (?v=23 = CD_VER).
+- Version bumps: shop.js 117, cardmerge.js 5, home.js 28, opium.js 9, cs/top.js 2.
